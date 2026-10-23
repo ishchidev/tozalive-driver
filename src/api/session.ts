@@ -1,0 +1,180 @@
+import { api } from '@/lib/api';
+import type { LngLat } from '@/api/mapping';
+
+// ── Ish sessiyasi + poligon (session-contract.md bilan AYNAN sinxron) ────────
+
+export type SessionPhase = 'working' | 'to_landfill' | 'at_landfill' | 'returning';
+export type SessionStatus = 'active' | 'finished';
+export type LandfillAction = 'depart' | 'arrive' | 'dumped' | 'return' | 'resume';
+
+export interface GeoPoint {
+  lat: number;
+  lng: number;
+}
+
+export interface SessionStreet {
+  id: string;
+  name: string;
+  lengthMeters: number;
+  coordinates: LngLat[];
+  done: boolean;
+  doneAt: string | null;
+  source: 'gps' | 'manual' | null;
+}
+
+export interface SessionLandfill {
+  id: string;
+  name: string;
+  center: GeoPoint;
+  distanceKm: number | null;
+  inside: boolean;
+}
+
+export interface WorkSession {
+  id: string;
+  plate: string;
+  mahallaServiceId: string;
+  mahallaId: string | null;
+  mahallaName: string;
+  tuman: string | null;
+  serviceDate: string;
+  status: SessionStatus;
+  phase: SessionPhase;
+  startedAt: string;
+  finishedAt: string | null;
+  workSeconds: number;
+  distanceKm: number;
+  landfillTrips: number;
+  streets: SessionStreet[];
+  streetsDone: number;
+  streetsTotal: number;
+  progress: number;
+  vehicle: { lat: number; lng: number; holat: string; updatedAt: string | null } | null;
+  insideMahalla: boolean | null;
+  landfill: SessionLandfill | null;
+  /** at_landfill bosqichida shu tashrifda "chiqindi tushirildi" qayd etilgan
+   *  (boshqa bosqichlarda doim false). Eski backend'da bo'lmasligi mumkin. */
+  dumpedThisVisit?: boolean;
+}
+
+export interface WorkSessionSummary {
+  id: string;
+  plate: string;
+  mahallaName: string;
+  tuman: string | null;
+  serviceDate: string;
+  status: SessionStatus;
+  startedAt: string;
+  finishedAt: string | null;
+  workSeconds: number;
+  distanceKm: number;
+  landfillTrips: number;
+  streetsDone: number;
+  streetsTotal: number;
+  progress: number;
+}
+
+export interface Landfill {
+  id: string;
+  name: string;
+  center: GeoPoint;
+  radiusM: number | null;
+  boundary: LngLat[] | null;
+  distanceKm: number | null;
+}
+
+// ── Query keys ───────────────────────────────────────────────────────────────
+
+export const sessionKeys = {
+  all: ['driver', 'session'] as const,
+  active: (plate: string) => ['driver', 'session', 'active', plate] as const,
+  list: (plate: string) => ['driver', 'session', 'list', plate] as const,
+  detail: (id: string) => ['driver', 'session', 'detail', id] as const,
+  landfills: (plate: string) => ['driver', 'session', 'landfills', plate] as const,
+};
+
+// ── API calls ────────────────────────────────────────────────────────────────
+
+const auth = (token?: string) =>
+  token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
+
+export async function fetchActiveSession(plate: string): Promise<WorkSession | null> {
+  const res = await api.get('/driver/session/active', { params: { plate } });
+  // Bo'sh javob (204 / '' / null) = faol sessiya yo'q.
+  return (res.data || null) as WorkSession | null;
+}
+
+export interface StartSessionInput {
+  plate: string;
+  mahallaServiceId: string;
+  lat?: number;
+  lng?: number;
+}
+
+export async function startSession(input: StartSessionInput): Promise<WorkSession> {
+  const res = await api.post('/driver/session/start', input);
+  return res.data as WorkSession;
+}
+
+export interface StreetMarkInput {
+  plate: string;
+  sessionId: string;
+  streetId: string;
+  done: boolean;
+}
+
+export async function markSessionStreet(input: StreetMarkInput, token?: string): Promise<WorkSession> {
+  const res = await api.post(
+    `/driver/session/${encodeURIComponent(input.sessionId)}/streets/${encodeURIComponent(input.streetId)}`,
+    { done: input.done },
+    auth(token),
+  );
+  return res.data as WorkSession;
+}
+
+export interface LandfillActionInput {
+  plate: string;
+  sessionId: string;
+  action: LandfillAction;
+  landfillId?: string;
+}
+
+export async function sessionLandfillAction(input: LandfillActionInput, token?: string): Promise<WorkSession> {
+  const body: { action: LandfillAction; landfillId?: string } = { action: input.action };
+  if (input.landfillId) body.landfillId = input.landfillId;
+  const res = await api.post(`/driver/session/${encodeURIComponent(input.sessionId)}/landfill`, body, auth(token));
+  return res.data as WorkSession;
+}
+
+export async function finishSession(id: string): Promise<WorkSession> {
+  const res = await api.post(`/driver/session/${encodeURIComponent(id)}/finish`, {});
+  return res.data as WorkSession;
+}
+
+export async function fetchSessions(plate: string, limit = 30): Promise<WorkSessionSummary[]> {
+  const res = await api.get('/driver/sessions', { params: { plate, limit } });
+  return (res.data ?? []) as WorkSessionSummary[];
+}
+
+export async function fetchSession(id: string): Promise<WorkSession> {
+  const res = await api.get(`/driver/sessions/${encodeURIComponent(id)}`);
+  return res.data as WorkSession;
+}
+
+export async function fetchLandfills(plate: string): Promise<Landfill[]> {
+  const res = await api.get('/driver/landfills', { params: { plate } });
+  return (res.data ?? []) as Landfill[];
+}
+
+/** Server xato matni (Uzbek `{message}`), bo'lmasa null. */
+export function serverMessage(err: unknown): string | null {
+  const data = (err as { response?: { data?: { message?: unknown } } } | null)?.response?.data;
+  const msg = data?.message;
+  if (typeof msg === 'string' && msg.trim()) return msg;
+  if (Array.isArray(msg) && typeof msg[0] === 'string') return msg[0];
+  return null;
+}
+
+export function httpStatus(err: unknown): number | undefined {
+  return (err as { response?: { status?: number } } | null)?.response?.status;
+}

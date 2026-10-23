@@ -1,0 +1,286 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as Haptics from 'expo-haptics';
+import { driverKeys, fetchMahallaMap } from '@/api/driver';
+import { httpStatus, serverMessage, sessionKeys, startSession } from '@/api/session';
+import { MapCanvas } from '@/components/MapCanvas';
+import {
+  BottomPanel,
+  BusyLine,
+  DButton,
+  DCard,
+  GpsPill,
+  MapCard,
+  Metric,
+  Sheet,
+  StateView,
+} from '@/components/drv';
+import { useAuth } from '@/lib/auth';
+import { useSelectedVehicle } from '@/lib/selected-vehicle';
+import { useShift } from '@/lib/use-shift';
+import { openSessionScreen } from '@/lib/use-session';
+import { useMyLocation } from '@/lib/use-my-location';
+import {
+  clockAfter,
+  etaMinutes,
+  haversineKm,
+  pointInRings,
+  ringsCenter,
+  roadKm,
+  toLatLng,
+  toPt,
+  useStablePt,
+  validPt,
+  type Pt,
+} from '@/lib/geo';
+import { fmtKm } from '@/lib/format';
+import { DEFAULT_CENTER, drv, drvShadow } from '@/theme/tokens';
+import { t } from '@/lib/i18n';
+
+/** Chegara bo'lmasa — markazdan shu radius ichida "hududga kirdi" deb olinadi. */
+const ARRIVE_RADIUS_KM = 0.3;
+
+export default function NavigateToArea() {
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
+  const qc = useQueryClient();
+  const params = useLocalSearchParams<{ sid: string }>();
+  const sid = String(params.sid ?? '');
+  const { vehicle: selected } = useSelectedVehicle();
+  const plate = selected?.plate ?? '';
+  const { user } = useAuth();
+  const canEdit = !!user?.canDriveEdit;
+
+  const shift = useShift(plate, { refetchInterval: 60000 });
+  const stop = shift.stops.find((s) => s.mahallaServiceId === sid) ?? null;
+  const mahallaId = stop?.mahallaId ?? null;
+
+  const map = useQuery({
+    queryKey: driverKeys.mahallaMap(mahallaId ?? '', plate),
+    queryFn: () => fetchMahallaMap(mahallaId as string, plate),
+    enabled: !!mahallaId && !!plate,
+    refetchInterval: focused ? 10000 : false,
+    refetchIntervalInBackground: false,
+  });
+  const { me } = useMyLocation(focused);
+
+  const boundary = useMemo(() => map.data?.mahalla.boundary ?? [], [map.data?.mahalla.boundary]);
+  const name = stop?.mahallaName ?? map.data?.mahalla.nomi ?? '';
+
+  // Manzil: smena to'xtashi markazi → mahalla markazi → chegara o'rtasi.
+  const fallback = ringsCenter(boundary);
+  const dLat = stop?.center?.lat ?? map.data?.mahalla.center?.latitude ?? fallback?.lat;
+  const dLng = stop?.center?.lng ?? map.data?.mahalla.center?.longitude ?? fallback?.lng;
+  const dest = useStablePt(dLat, dLng);
+
+  const vehiclePt = useStablePt(map.data?.vehicle?.lat, map.data?.vehicle?.lng);
+  const mePt = useMemo<Pt | null>(() => (me ? toPt(me) : null), [me]);
+  // Mashina GPS'i (Wialon) ustun; bo'lmasa telefon joylashuvi.
+  const origin = useMemo<Pt | null>(
+    () => (validPt(vehiclePt) ? vehiclePt : validPt(mePt) ? mePt : null),
+    [vehiclePt, mePt],
+  );
+
+  const straightKm = origin && dest ? haversineKm(origin, dest) : null;
+  const km = straightKm != null ? roadKm(straightKm) : null;
+  const minutes = km != null ? etaMinutes(km) : null;
+
+  const inside = !origin
+    ? false
+    : boundary.length
+      ? pointInRings(origin, boundary)
+      : straightKm != null && straightKm <= ARRIVE_RADIUS_KM;
+
+  // "Hududga kirdingiz" — GPS aniqlaganda bir marta avtomatik, yoki qo'lda.
+  const [sheet, setSheet] = useState<null | 'gps' | 'manual'>(null);
+  const autoShown = useRef(false);
+  useEffect(() => {
+    if (inside && !autoShown.current && focused) {
+      autoShown.current = true;
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      setSheet('gps');
+    }
+  }, [inside, focused]);
+
+  const [error, setError] = useState<string | null>(null);
+  /** 409 — boshqa mahallada faol sessiya bor: xabar + "davom ettirish" taklifi. */
+  const [conflict, setConflict] = useState(false);
+  const start = useMutation({
+    mutationFn: () =>
+      startSession({
+        plate,
+        mahallaServiceId: sid,
+        ...(origin ? { lat: origin.lat, lng: origin.lng } : {}),
+      }),
+    onSuccess: (session) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      qc.setQueryData(sessionKeys.active(plate), session);
+      void qc.invalidateQueries({ queryKey: ['driver', 'shift', plate] });
+      void qc.invalidateQueries({ queryKey: sessionKeys.list(plate) });
+      setSheet(null);
+      openSessionScreen();
+    },
+    onError: (err) => {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+      const status = httpStatus(err);
+      setConflict(status === 409);
+      if (status === 409) void qc.invalidateQueries({ queryKey: sessionKeys.active(plate) });
+      setError(status ? serverMessage(err) ?? t.serverErrSub : t.needsOnline);
+    },
+  });
+
+  const openExternal = () => {
+    if (!dest) return;
+    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lng}&travelmode=driving`).catch(() => {});
+  };
+
+  const target = useMemo(() => (dest ? { ...dest, tone: 'brand' as const } : null), [dest]);
+  const route = useMemo(() => (origin && dest ? [origin, dest] : null), [origin, dest]);
+  const vehicleLL = useMemo(() => (vehiclePt ? toLatLng(vehiclePt) : null), [vehiclePt]);
+  const center = dest ? toLatLng(dest) : origin ? toLatLng(origin) : DEFAULT_CENTER;
+
+  if (!shift.data && shift.isLoading) {
+    return (
+      <View className="flex-1 items-center justify-center bg-dbg">
+        <ActivityIndicator color={drv.brand} size="large" />
+      </View>
+    );
+  }
+  if (!stop) {
+    return (
+      <View className="flex-1 justify-center bg-dbg p-4" style={{ paddingTop: insets.top }}>
+        <DCard>
+          <StateView
+            icon="search-outline"
+            title={shift.isError ? t.serverErrTitle : t.taskNotFoundTitle}
+            text={shift.isError ? t.serverErrSub : t.taskNotFoundSub}
+            action={t.toHome}
+            onAction={() => router.back()}
+          />
+        </DCard>
+      </View>
+    );
+  }
+
+  return (
+    <View className="flex-1 bg-dbg">
+      <StatusBar style="light" />
+      <View className="bg-dark" style={{ height: insets.top }} />
+
+      <View className="flex-1" style={{ backgroundColor: '#E7EEE7' }}>
+        <MapCanvas
+          center={center}
+          live={[]}
+          saved={[]}
+          boundary={boundary}
+          vehicle={vehicleLL}
+          vehicleTone="brand"
+          me={me}
+          target={target}
+          route={route}
+          fitKey={`${sid}:${dest ? 1 : 0}:${origin ? 1 : 0}`}
+        />
+        <View pointerEvents="box-none" className="absolute left-3.5 right-3.5 top-3.5 flex-row items-start justify-between">
+          <MapCard eyebrow={t.mapTarget} title={name} />
+          <GpsPill label={vehiclePt ? t.mapGpsLive : t.mapGpsNone} live={!!vehiclePt} />
+        </View>
+        {dest ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.openInGoogleMaps}
+            onPress={openExternal}
+            className="absolute right-3.5 h-12 w-12 items-center justify-center rounded-full bg-white active:opacity-80"
+            style={[{ bottom: 36 }, drvShadow.md]}
+          >
+            <Ionicons name="navigate" size={20} color={drv.brand} />
+          </Pressable>
+        ) : null}
+      </View>
+
+      <BottomPanel>
+        <View className="flex-row gap-2.5">
+          <Metric center accent value={km != null ? fmtKm(km) : '—'} label={t.kmLeft} />
+          <Metric center value={minutes ?? '—'} label={t.minutesUnit} />
+          <Metric center value={minutes != null ? clockAfter(minutes) : '—'} label={t.arriveAt} />
+        </View>
+        {dest ? (
+          <>
+            <BusyLine text={`${name} ${t.headingToSuffix}`} />
+            <Text className="-mt-1.5 text-center font-m600 text-[11.5px] text-ink3">{t.estNote}</Text>
+          </>
+        ) : (
+          <Text className="py-3 text-center font-m600 text-[13px] text-ink2">{t.locationUnknown}</Text>
+        )}
+        {canEdit ? (
+          <View className="mt-3">
+            <DButton label={t.arrivedManual} variant="outline" size="lg" icon="flag-outline" onPress={() => setSheet('manual')} />
+          </View>
+        ) : null}
+        <DButton label={t.cancelRoute} variant="ghost" size="md" haptic={false} onPress={() => router.back()} />
+      </BottomPanel>
+
+      <Sheet
+        open={!!sheet}
+        onClose={() => {
+          setSheet(null);
+          setError(null);
+          setConflict(false);
+        }}
+        icon="location"
+        tone="green"
+        title={`${name} ${t.enteredSuffix}`}
+      >
+        <Text className="mb-0.5 mt-2 text-center font-m600 text-[13px] text-ink2">
+          {sheet === 'gps' ? t.enteredSubGps : t.enteredSubManual}
+        </Text>
+        <View className="mt-4 flex-row gap-2.5">
+          <Metric value={stop.streetCount ?? '—'} label={t.streetsUnit} />
+          <Metric value={stop.streetKm != null ? fmtKm(stop.streetKm) : '—'} label={t.kmRouteUnit} />
+        </View>
+        {error ? (
+          <View accessibilityRole="alert" className="mt-3 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-3">
+            <Ionicons name="alert-circle" size={17} color={drv.danger} />
+            <Text className="ml-2 flex-1 font-m600 text-[13px] text-[#B02A2A]">{error}</Text>
+          </View>
+        ) : null}
+        <View className="pt-4">
+          {conflict ? (
+            <DButton
+              label={t.openActiveSession}
+              size="xl"
+              icon="play"
+              onPress={() => {
+                setSheet(null);
+                setConflict(false);
+                setError(null);
+                openSessionScreen();
+              }}
+            />
+          ) : canEdit ? (
+            <DButton
+              label={t.startWork}
+              size="xl"
+              icon="play"
+              loading={start.isPending}
+              onPress={() => {
+                setError(null);
+                setConflict(false);
+                start.mutate();
+              }}
+            />
+          ) : (
+            <Text className="text-center font-m600 text-[13px] text-ink2">{t.viewOnly}</Text>
+          )}
+          <View className="mt-1.5">
+            <DButton label={t.cancel} variant="ghost" size="md" haptic={false} onPress={() => setSheet(null)} />
+          </View>
+        </View>
+      </Sheet>
+    </View>
+  );
+}

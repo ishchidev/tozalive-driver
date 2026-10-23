@@ -1,0 +1,20 @@
+# Expo / RN
+node_modules/
+.expo/
+dist/
+web-build/
+*.log
+
+# Native
+ios/
+android/
+.gradle/
+
+# Env
+.env*.local
+.env
+
+# Misc
+.DS_Store
+*.pem
+expo-env.d.ts
