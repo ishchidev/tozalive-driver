@@ -353,7 +353,7 @@ export function ProgressBar({ value, height = 12 }: { value: number; height?: nu
 // ─── Section heading ─────────────────────────────────────────────────────────
 
 export function Eyebrow({ children }: { children: string }) {
-  return <Text className="mb-2 font-m700 text-[12px] text-ink3">{children}</Text>;
+  return <Text className="mb-2 font-m700 text-[12px] text-ink2">{children}</Text>;
 }
 
 // ─── Form field ──────────────────────────────────────────────────────────────
@@ -375,7 +375,7 @@ export function DField({
 } & TextInputProps) {
   return (
     <View>
-      <Text className="mb-1.5 font-m700 text-[11.5px] text-ink3">{label}</Text>
+      <Text className="mb-1.5 font-m700 text-[12px] text-ink2">{label}</Text>
       <View
         className={`h-[54px] flex-row items-center rounded-dmd border-[1.5px] bg-white px-3.5 ${
           invalid ? 'border-danger' : 'border-dline'

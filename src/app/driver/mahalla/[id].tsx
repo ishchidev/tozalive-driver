@@ -12,7 +12,7 @@ import { useAuth } from '@/lib/auth';
 import { useShift } from '@/lib/use-shift';
 import { openSessionScreen, useActiveSession } from '@/lib/use-session';
 import { useMyLocation } from '@/lib/use-my-location';
-import { fmtKm, fmtPlate } from '@/lib/format';
+import { fmtKm } from '@/lib/format';
 import { DEFAULT_CENTER, drv, drvShadow } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
 
@@ -51,6 +51,7 @@ export default function AssignmentDetails() {
   const center: LatLng = data?.mahalla.center ?? vehicle ?? me ?? DEFAULT_CENTER;
   const streets = useMemo(() => data?.streets ?? [], [data?.streets]);
   const totalKm = stop?.streetKm ?? streets.reduce((sum, s) => sum + (s.lengthMeters || 0), 0) / 1000;
+  const streetCount = stop?.streetCount ?? streets.length;
   const name = data?.mahalla.nomi ?? stop?.mahallaName ?? fallbackName;
 
   const openDirections = () => {
@@ -123,16 +124,24 @@ export default function AssignmentDetails() {
           {chip ? <Chip label={chip.label} tone={chip.tone} /> : null}
         </View>
 
-        <View className="mt-3 flex-row gap-2.5">
-          <Metric value={fmtPlate(plate) || '—'} label={t.vehicleLine} compact />
-          <Metric value={stop?.streetCount ?? streets.length} label={t.streetsCap} />
-          <Metric value={totalKm > 0 ? fmtKm(totalKm) : '—'} label={t.kmRouteUnit} />
-        </View>
+        {/* 0 ko'cha / 0 km — mahalla hali xaritalanmagan: nollar o'rniga izoh
+            (bosh sahifadagi topshiriq kartasi bilan bir xil). */}
+        {streetCount > 0 || totalKm > 0 ? (
+          <View className="mt-3 flex-row gap-2.5">
+            <Metric value={streetCount} label={t.streetsCap} />
+            <Metric value={totalKm > 0 ? fmtKm(totalKm) : '—'} label={t.kmRouteUnit} />
+          </View>
+        ) : (
+          <View className="mt-3 flex-row items-center rounded-dmd bg-dbg px-3.5 py-3">
+            <Ionicons name="map-outline" size={18} color={drv.ink2} />
+            <Text className="ml-2.5 flex-1 font-m500 text-[13px] leading-[18px] text-ink2">{t.noRouteYet}</Text>
+          </View>
+        )}
 
         {!vehicle && !isLoading ? (
           <View className="mt-2.5 flex-row items-center">
-            <Ionicons name="alert-circle-outline" size={14} color={drv.ink3} />
-            <Text className="ml-1.5 flex-1 font-m600 text-[11.5px] text-ink3">{t.mapVehicleOffline}</Text>
+            <Ionicons name="alert-circle-outline" size={14} color={drv.ink2} />
+            <Text className="ml-1.5 flex-1 font-m600 text-[12px] text-ink2">{t.mapVehicleOffline}</Text>
           </View>
         ) : null}
 

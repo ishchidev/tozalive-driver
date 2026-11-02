@@ -87,7 +87,7 @@ function DriverScheduleScreen() {
 
           {/* Hafta ko'rinishi — kun bo'yicha to'xtashlar */}
           <DCard className="mt-3 p-4">
-            <Text className="mb-3 font-m700 text-[12px] text-ink3">{t.scheduleWeekOverview.toUpperCase()}</Text>
+            <Text className="mb-3 font-m700 text-[12px] text-ink2">{t.scheduleWeekOverview}</Text>
             <View className="flex-row justify-between">
               {week.map((w) => {
                 const isToday = w.day === today;
@@ -123,7 +123,7 @@ function DriverScheduleScreen() {
           {servicedDays.length > 0 ? (
             <View className="mb-2.5 mt-6 flex-row items-center">
               <Ionicons name="map-outline" size={14} color={drv.ink3} />
-              <Text className="ml-1.5 font-m600 text-[12px] text-ink3">{t.tapForRoute}</Text>
+              <Text className="ml-1.5 font-m600 text-[12px] text-ink2">{t.tapForRoute}</Text>
             </View>
           ) : null}
 
@@ -193,7 +193,7 @@ function DriverScheduleScreen() {
           {restDays.length > 0 ? (
             <View className="mt-1 flex-row items-center rounded-dmd border border-dline bg-white px-4 py-3.5">
               <Ionicons name="moon-outline" size={16} color={drv.ink3} />
-              <Text className="ml-2 font-m700 text-[12px] text-ink3">{t.restDayInline}</Text>
+              <Text className="ml-2 font-m700 text-[12px] text-ink2">{t.restDayInline}</Text>
               <Text className="ml-2 flex-1 text-right font-m600 text-[13px] text-ink2">
                 {restDays.map((r) => DAY_SHORT[r.day]).join(' · ')}
               </Text>

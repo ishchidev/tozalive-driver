@@ -7,7 +7,7 @@ import Constants from 'expo-constants';
 import { useAuth } from '@/lib/auth';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
 import { prettyUzPhone } from '@/lib/phone';
-import { fmtPlate } from '@/lib/format';
+import { fmtPlate, fmtVehicleType } from '@/lib/format';
 import { AppBar, Chip, DButton, DCard, ListItem, Sheet } from '@/components/drv';
 import { drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
@@ -19,7 +19,7 @@ export default function DriverProfile() {
 
   const name = profile?.fullName || vehicle?.haydovchi || t.driver;
   const phone = prettyUzPhone(profile?.phone) ?? t.notSet;
-  const vehicleLine = vehicle ? [fmtPlate(vehicle.plate), vehicle.turi].filter(Boolean).join(' · ') : t.noVehicleTitle;
+  const vehicleLine = vehicle ? [fmtPlate(vehicle.plate), fmtVehicleType(vehicle.turi)].filter(Boolean).join(' · ') : t.noVehicleTitle;
   const version = Constants.expoConfig?.version ?? '';
   const canSwitchMode = !!(user?.canMap && user?.canDrive);
 

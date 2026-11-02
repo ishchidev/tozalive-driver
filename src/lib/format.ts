@@ -46,6 +46,25 @@ export function fmtDateLong(iso: string | null | undefined, months: string[]): s
   return `${d} ${months[m - 1] ?? ''} ${y}`;
 }
 
+/** Backend texnika turi (Wialon'dan ruscha, aralash yozilish) → o'zbekcha.
+ *  "мусоровоз 12м3" → "Chiqindi tashuvchi · 12 m³". Tanilmagan tur o'zgarishsiz. */
+const VEHICLE_TYPES: [RegExp, string][] = [
+  [/мусоровоз/i, 'Chiqindi tashuvchi'],
+  [/ассенизатор/i, 'Assenizator'],
+  [/мультилифт/i, 'Multilift'],
+  [/муравей/i, 'Muravey (mini yuk)'],
+  [/^damas$/i, 'Damas'],
+];
+
+export function fmtVehicleType(turi: string | null | undefined): string {
+  const raw = turi?.trim();
+  if (!raw) return '';
+  const hit = VEHICLE_TYPES.find(([re]) => re.test(raw));
+  if (!hit) return raw;
+  const vol = raw.match(/(\d+(?:[.,]\d+)?)\s*м3/i);
+  return vol ? `${hit[1]} · ${vol[1]} m³` : hit[1];
+}
+
 /** Davlat raqamini bir xil ko'rinishda chiqarish (backend kanonik "75083AAA"):
  *  "75083AAA" → "75 083 AAA", "01A123BC" → "01 A 123 BC". Tanilmagan format
  *  o'zgarishsiz (faqat bo'shliqlar normallashadi). */

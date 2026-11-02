@@ -255,7 +255,7 @@ export default function Register() {
               setPass(v);
               clearErr('pass');
             }}
-            placeholder="••••••••"
+            placeholder={t.passwordPlaceholder}
             secureTextEntry={!showPass}
             autoCapitalize="none"
             autoCorrect={false}
@@ -284,7 +284,7 @@ export default function Register() {
               setPass2(v);
               clearErr('pass2');
             }}
-            placeholder="••••••••"
+            placeholder={t.passwordPlaceholder}
             secureTextEntry={!showPass}
             autoCapitalize="none"
             autoCorrect={false}

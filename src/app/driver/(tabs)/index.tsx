@@ -27,7 +27,7 @@ import { useAuth } from '@/lib/auth';
 import { shortDate, useShift } from '@/lib/use-shift';
 import { useActiveSession } from '@/lib/use-session';
 import { serviceHours } from '@/lib/geo';
-import { fmtKm, fmtPlate, pctOf } from '@/lib/format';
+import { fmtKm, fmtPlate, fmtVehicleType, pctOf } from '@/lib/format';
 import {
   AppBar,
   BrandLogo,
@@ -99,7 +99,7 @@ const VehicleRow = memo(function VehicleRow({
           {fmtPlate(item.plate)}
         </Text>
         <Text className="mt-0.5 font-m500 text-[12.5px] text-ink2" numberOfLines={2}>
-          {[item.turi, item.tuman, item.haydovchi].filter(Boolean).join(' · ') || '—'}
+          {[fmtVehicleType(item.turi), item.tuman, item.haydovchi].filter(Boolean).join(' · ') || '—'}
         </Text>
       </View>
       <View className="mr-2 h-2.5 w-2.5 rounded-full" style={{ backgroundColor: live ? drv.accent : drv.line }} />
@@ -293,6 +293,8 @@ function AssignmentCard({
   onPress?: () => void;
 }) {
   const hours = streetKm != null ? serviceHours(streetKm) : null;
+  // 0 ko'cha / 0 km — xato emas, mahalla hali xaritalanmagan: nollar o'rniga izoh.
+  const hasRoute = (streetCount ?? 0) > 0 || (streetKm ?? 0) > 0;
   return (
     <Pressable
       accessibilityRole="button"
@@ -316,11 +318,18 @@ function AssignmentCard({
           </View>
           <Chip label={chip.label} tone={chip.tone} />
         </View>
-        <View className="mt-4 flex-row gap-2.5">
-          <Metric value={streetCount ?? '—'} label={t.streetsUnit} />
-          <Metric value={streetKm != null ? fmtKm(streetKm) : '—'} label={t.kmRouteUnit} />
-          <Metric value={hours != null ? `~${hours}` : '—'} label={t.hoursEstUnit} />
-        </View>
+        {hasRoute ? (
+          <View className="mt-4 flex-row gap-2.5">
+            <Metric value={streetCount ?? '—'} label={t.streetsUnit} />
+            <Metric value={streetKm != null ? fmtKm(streetKm) : '—'} label={t.kmRouteUnit} />
+            <Metric value={hours != null ? `~${hours}` : '—'} label={t.hoursEstUnit} />
+          </View>
+        ) : (
+          <View className="mt-4 flex-row items-center rounded-dmd bg-dbg px-3.5 py-3">
+            <Ionicons name="map-outline" size={18} color={drv.ink2} />
+            <Text className="ml-2.5 flex-1 font-m500 text-[13px] leading-[18px] text-ink2">{t.noRouteYet}</Text>
+          </View>
+        )}
         {progress != null ? (
           <View className="mt-3.5">
             <View className="mb-1.5 flex-row items-center justify-between">
@@ -503,15 +512,6 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
 
         {body}
 
-        <View className="mt-3 flex-row gap-2.5">
-          <View className="flex-1">
-            <DButton label={t.tabHistory} variant="outline" size="lg" icon="time-outline" haptic={false} onPress={() => router.navigate('/driver/history')} />
-          </View>
-          <View className="flex-1">
-            <DButton label={t.tabProfile} variant="outline" size="lg" icon="person-outline" haptic={false} onPress={() => router.navigate('/driver/profile')} />
-          </View>
-        </View>
-
         <View className="mt-3">
           <ListItem
             icon="calendar-outline"
@@ -525,8 +525,8 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
         {stops.length > 0 ? (
           <>
             <View className="mb-2 mt-6 flex-row items-center justify-between">
-              <Text className="font-m700 text-[12px] text-ink3">{t.otherStopsHeading.toUpperCase()}</Text>
-              <Text className="font-m700 text-[12px] text-ink3">
+              <Text accessibilityRole="header" className="font-m700 text-[13px] text-ink2">{t.otherStopsHeading}</Text>
+              <Text className="font-m700 text-[12px] text-ink2">
                 {doneCount}/{totalCount}
               </Text>
             </View>

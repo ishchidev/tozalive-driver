@@ -211,7 +211,7 @@ export default function NavigateToArea() {
         {dest ? (
           <>
             <BusyLine text={`${name} ${t.headingToSuffix}`} />
-            <Text className="-mt-1.5 text-center font-m600 text-[11.5px] text-ink3">{t.estNote}</Text>
+            <Text className="-mt-1.5 text-center font-m600 text-[12px] text-ink2">{t.estNote}</Text>
           </>
         ) : (
           <Text className="py-3 text-center font-m600 text-[13px] text-ink2">{t.locationUnknown}</Text>

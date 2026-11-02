@@ -1,136 +1,96 @@
 import React from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
 import { useAuth } from '@/lib/auth';
-import { colors } from '@/theme/tokens';
+import { AppBar, BrandLogo, DCard, type IconName } from '@/components/drv';
+import { drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
 
-const BRAND_MARK = require('../../assets/images/brand-mark.png');
-
+/** Rejim kartasi — haydovchi dizayn tizimida (Montserrat, drv tokenlari). */
 function ModuleCard({
   title,
   subtitle,
   icon,
-  tint,
-  badge,
   onPress,
 }: {
   title: string;
   subtitle: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  tint: string;
-  badge?: { label: string; tone: 'primary' | 'muted' };
+  icon: IconName;
   onPress: () => void;
 }) {
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${title}, ${subtitle}`}
       onPress={onPress}
-      className="mb-4 overflow-hidden rounded-card active:opacity-90"
-      style={{
-        backgroundColor: colors.card,
-        borderWidth: 1,
-        borderColor: colors.line,
-        shadowColor: '#0A1F14',
-        shadowOpacity: 0.08,
-        shadowRadius: 18,
-        shadowOffset: { width: 0, height: 10 },
-        elevation: 3,
-      }}
+      className="mb-3 active:opacity-90"
     >
-      {/* Accent bar */}
-      <View style={{ height: 4, backgroundColor: tint }} />
-      <View className="flex-row items-center p-5">
-        <View
-          className="mr-4 h-16 w-16 items-center justify-center rounded-2xl"
-          style={{
-            backgroundColor: tint,
-            shadowColor: tint,
-            shadowOpacity: 0.35,
-            shadowRadius: 10,
-            shadowOffset: { width: 0, height: 5 },
-            elevation: 4,
-          }}
-        >
-          <Ionicons name={icon} size={30} color={colors.white} />
+      <DCard className="min-h-[96px] flex-row items-center p-[18px]">
+        <View className="mr-4 h-14 w-14 items-center justify-center rounded-dmd bg-brand">
+          <Ionicons name={icon} size={26} color={drv.white} />
         </View>
         <View className="flex-1">
-          <View className="flex-row items-center gap-2">
-            <Text className="text-[19px] font-black tracking-tight text-ink">{title}</Text>
-            {badge ? (
-              <View
-                className={`rounded-pill px-2 py-0.5 ${badge.tone === 'primary' ? 'bg-primarySoft' : 'bg-canvas border border-line'}`}
-              >
-                <Text
-                  className={`text-[10px] font-extrabold uppercase tracking-wide ${badge.tone === 'primary' ? 'text-primary' : 'text-muted'}`}
-                >
-                  {badge.label}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-          <Text className="mt-1 text-[14px] leading-5 text-body">{subtitle}</Text>
+          <Text className="font-m800 text-[18px] leading-[22px] text-[#0E1A13]" style={{ letterSpacing: -0.2 }}>
+            {title}
+          </Text>
+          <Text className="mt-1 font-m500 text-[13px] leading-[18px] text-ink2" numberOfLines={2}>
+            {subtitle}
+          </Text>
         </View>
-        <Ionicons name="chevron-forward" size={22} color={colors.muted} />
-      </View>
+        <Ionicons name="chevron-forward" size={20} color={drv.ink3} style={{ marginLeft: 8 }} />
+      </DCard>
     </Pressable>
   );
 }
 
 export default function Modules() {
-  const insets = useSafeAreaInsets();
   const { user, signOut } = useAuth();
 
   return (
-    <View className="flex-1 bg-canvas px-6" style={{ paddingTop: insets.top + 24 }}>
-      {/* Header */}
-      <View className="mb-8 flex-row items-center">
-        <View className="mr-3 h-12 w-12 items-center justify-center rounded-2xl bg-primary"
-          style={{ shadowColor: colors.primaryDeep, shadowOpacity: 0.3, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 4 }}
-        >
-          <Image source={BRAND_MARK} style={{ width: 30, height: 30 }} resizeMode="contain" />
-        </View>
-        <View className="flex-1">
-          <Text className="text-[12px] font-extrabold uppercase tracking-[3px] text-primary">
-            {t.appName}
-          </Text>
-          <Text className="text-[15px] font-bold text-ink">{t.welcome}</Text>
-        </View>
-        <Pressable
-          onPress={signOut}
-          className="h-10 w-10 items-center justify-center rounded-full bg-card border border-line active:opacity-70"
-        >
-          <Ionicons name="log-out-outline" size={19} color={colors.muted} />
-        </Pressable>
-      </View>
+    <View className="flex-1 bg-dbg">
+      <StatusBar style="light" />
+      <AppBar
+        right={
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.signOut}
+            onPress={signOut}
+            className="h-11 w-11 items-center justify-center rounded-xl bg-white/15 active:opacity-70"
+          >
+            <Ionicons name="log-out-outline" size={20} color={drv.white} />
+          </Pressable>
+        }
+      >
+        <BrandLogo size="sm" />
+      </AppBar>
 
-      <Text className="mb-5 text-[26px] font-black tracking-tight text-ink">
-        {t.chooseModule}
-      </Text>
+      <ScrollView contentContainerStyle={{ padding: 16 }}>
+        <Text className="font-m600 text-[13px] text-ink2">{t.welcome}</Text>
+        <Text accessibilityRole="header" className="mb-4 mt-0.5 font-m800 text-[24px] text-[#0E1A13]" style={{ letterSpacing: -0.3 }}>
+          {t.chooseModule}
+        </Text>
 
-      {/* Kartalar foydalanuvchi ruxsatiga ko'ra (defense-in-depth) — bu ekranga
-          odatda ikkala ruxsat bilan kelinadi, lekin baribir gate qilamiz. */}
-      {user?.canMap ? (
-        <ModuleCard
-          title={t.mapperCardTitle}
-          subtitle={t.mapperCardSub}
-          icon="map"
-          tint={colors.primary}
-          badge={{ label: t.moduleActive, tone: 'primary' }}
-          onPress={() => router.push('/mapper')}
-        />
-      ) : null}
-      {user?.canDrive ? (
-        <ModuleCard
-          title={t.driverCardTitle}
-          subtitle={t.driverCardSub}
-          icon="car"
-          tint={colors.sky}
-          badge={{ label: t.moduleActive, tone: 'primary' }}
-          onPress={() => router.push('/driver')}
-        />
-      ) : null}
+        {/* Kartalar foydalanuvchi ruxsatiga ko'ra (defense-in-depth) — bu ekranga
+            odatda ikkala ruxsat bilan kelinadi, lekin baribir gate qilamiz. */}
+        {user?.canDrive ? (
+          <ModuleCard
+            title={t.driverCardTitle}
+            subtitle={t.driverCardSub}
+            icon="bus"
+            onPress={() => router.push('/driver')}
+          />
+        ) : null}
+        {user?.canMap ? (
+          <ModuleCard
+            title={t.mapperCardTitle}
+            subtitle={t.mapperCardSub}
+            icon="map"
+            onPress={() => router.push('/mapper')}
+          />
+        ) : null}
+      </ScrollView>
     </View>
   );
 }

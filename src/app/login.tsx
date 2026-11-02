@@ -39,11 +39,19 @@ export default function Login() {
 
   const submit = async () => {
     if (loading) return;
+    // Tugma o'chirilmaydi (faqat xira) — bosilsa nima yetishmayotganini aytamiz.
     if (mode === 'phone' && phone.length !== 9) {
       setError(t.loginPhoneInvalid);
       return;
     }
-    if (!canSubmit) return;
+    if (mode === 'email' && !email.includes('@')) {
+      setError(t.loginEmailInvalid);
+      return;
+    }
+    if (password.length < 8) {
+      setError(t.loginPasswordShort);
+      return;
+    }
     setError(null);
     setLoading(true);
     try {
@@ -147,7 +155,7 @@ export default function Login() {
               setPassword(v);
               setError(null);
             }}
-            placeholder="••••••••"
+            placeholder={t.passwordPlaceholder}
             secureTextEntry={!showPass}
             autoCapitalize="none"
             autoCorrect={false}
@@ -162,7 +170,7 @@ export default function Login() {
                 hitSlop={12}
                 className="h-11 w-11 items-center justify-center active:opacity-60"
               >
-                <Ionicons name={showPass ? 'eye-off-outline' : 'eye-outline'} size={20} color={drv.ink3} />
+                <Ionicons name={showPass ? 'eye-off-outline' : 'eye-outline'} size={20} color={drv.ink2} />
               </Pressable>
             }
           />
@@ -178,7 +186,7 @@ export default function Login() {
           ) : null}
 
           <View className="mt-5">
-            <DButton label={t.loginCta} size="xl" loading={loading} disabled={!canSubmit} onPress={submit} />
+            <DButton label={t.loginCta} size="xl" loading={loading} dimmed={!canSubmit} onPress={submit} />
           </View>
 
           <View className="mt-2">

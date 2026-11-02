@@ -219,8 +219,8 @@ function DriverReportInner() {
             <PopIcon
               icon={queued ? 'cloud-upload-outline' : 'checkmark'}
               size={82}
-              bg={queued ? drv.warnSoft : drv.dangerSoft}
-              color={queued ? drv.warn : drv.danger}
+              bg={queued ? drv.warnSoft : breakdown ? drv.dangerSoft : drv.accentSoft}
+              color={queued ? drv.warn : breakdown ? drv.danger : drv.brand}
             />
             <Text accessibilityRole="header" className="mt-4 text-center font-m800 text-[24px] text-[#0E1A13]" style={{ letterSpacing: -0.4 }}>
               {queued ? t.reportQueuedTitle : breakdown ? t.breakdownSentTitle : t.reportSentTitle}
@@ -233,7 +233,7 @@ function DriverReportInner() {
           <DCard className="mt-6 px-[18px] py-1">
             <View className="flex-row items-center justify-between border-b border-dline py-3.5">
               <Text className="font-m600 text-[14.5px] text-ink2">{t.vehicleLine}</Text>
-              <Chip label={breakdown ? `${fmtPlate(plate)} · ${t.brokenWord}` : fmtPlate(plate)} tone="red" />
+              <Chip label={breakdown ? `${fmtPlate(plate)} · ${t.brokenWord}` : fmtPlate(plate)} tone={breakdown ? 'red' : 'gray'} />
             </View>
             <SumRow k={breakdown ? t.breakdownType : t.reportTypeRow} v={sent.label} />
             {context ? <SumRow k={t.taskRow} v={context.mahallaName} /> : null}
@@ -288,15 +288,23 @@ function DriverReportInner() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* Kontekst: qaysi mashina / mahalla */}
-        <View className="flex-row items-center rounded-dlg border border-[#F2D3D3] bg-dangerSoft p-4">
-          <Ionicons name="warning-outline" size={22} color={drv.danger} />
+        {/* Kontekst: qaysi mashina / mahalla — ma'lumot, ogohlantirish emas:
+            qizil faqat nosozlik rejimida. */}
+        <View
+          className={`flex-row items-center rounded-dlg border p-4 ${
+            breakdown ? 'border-[#F2D3D3] bg-dangerSoft' : 'border-dline bg-white'
+          }`}
+        >
+          <Ionicons name={breakdown ? 'warning-outline' : 'bus-outline'} size={22} color={breakdown ? drv.danger : drv.brand} />
           <View className="ml-2.5 flex-1">
             <Text className="font-m800 text-[14.5px] leading-[19px] text-[#0E1A13]" numberOfLines={2}>
               {t.vehicleLine} {fmtPlate(plate)}
               {context ? ` · ${context.mahallaName}` : ''}
             </Text>
-            <Text className="mt-0.5 font-m700 text-[11.5px] text-[#B02A2A]" numberOfLines={2}>
+            <Text
+              className={`mt-0.5 font-m700 text-[12px] ${breakdown ? 'text-[#B02A2A]' : 'text-ink2'}`}
+              numberOfLines={2}
+            >
               {pct != null
                 ? `${pct}${t.pctDoneGps}`
                 : shift.totalCount > 0
@@ -365,7 +373,7 @@ function DriverReportInner() {
 
         {!breakdown ? (
           <>
-            <Text className="mb-2.5 mt-7 font-m700 text-[12px] text-ink3">{t.recentReports.toUpperCase()}</Text>
+            <Text accessibilityRole="header" className="mb-2.5 mt-7 font-m700 text-[13px] text-ink2">{t.recentReports}</Text>
             {reports.isLoading ? (
               <ActivityIndicator color={drv.brand} />
             ) : reports.isError ? (
@@ -373,15 +381,15 @@ function DriverReportInner() {
                 <StateView icon="cloud-offline-outline" tone="red" title={t.loadFailed} action={t.retry} onAction={() => reports.refetch()} />
               </DCard>
             ) : (reports.data?.length ?? 0) === 0 ? (
-              <Text className="font-m500 text-[13px] text-ink3">{t.noReports}</Text>
+              <Text className="font-m500 text-[13px] text-ink2">{t.noReports}</Text>
             ) : (
               (reports.data ?? []).slice(0, 10).map((r) => {
                 const cat = CATEGORIES.find((c) => c.key === r.category);
                 const st = STATUS[r.status];
                 return (
                   <View key={r.id} className="mb-2.5 flex-row items-center rounded-dmd border border-dline bg-white px-4 py-3.5">
-                    <View className="mr-3 h-11 w-11 items-center justify-center rounded-xl bg-dangerSoft">
-                      <Ionicons name={cat?.icon ?? 'alert-circle-outline'} size={19} color={drv.danger} />
+                    <View className="mr-3 h-11 w-11 items-center justify-center rounded-xl bg-dbg">
+                      <Ionicons name={cat?.icon ?? 'alert-circle-outline'} size={19} color={drv.ink2} />
                     </View>
                     <View className="mr-2 flex-1">
                       <Text className="font-m700 text-[14px] text-[#0E1A13]" numberOfLines={1}>
@@ -410,9 +418,10 @@ function DriverReportInner() {
         ) : null}
         <DButton
           label={breakdown ? t.breakdownSend : t.reportSendCta}
-          variant="danger"
+          variant={breakdown ? 'danger' : 'primary'}
           size="xl"
           icon="send"
+          dimmed={breakdown ? !reason : !category}
           loading={send.isPending}
           onPress={onSend}
         />
