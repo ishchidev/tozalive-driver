@@ -18,14 +18,14 @@ import { drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
 import { formatUzPhone, phoneDigits } from '@/lib/phone';
 
-type Mode = 'phone' | 'email';
+type Mode = 'phone' | 'username';
 
 export default function Login() {
   const { user, ready, signIn } = useAuth();
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<Mode>('phone');
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -33,9 +33,9 @@ export default function Login() {
 
   if (ready && user) return <Redirect href="/" />;
 
-  const loginValue = mode === 'phone' ? `+998${phone}` : email.trim();
+  const loginValue = mode === 'phone' ? `+998${phone}` : username.trim();
   const canSubmit =
-    (mode === 'phone' ? phone.length === 9 : email.includes('@')) && password.length >= 8;
+    (mode === 'phone' ? phone.length === 9 : username.trim().length >= 3) && password.length >= 8;
 
   const submit = async () => {
     if (loading) return;
@@ -44,8 +44,8 @@ export default function Login() {
       setError(t.loginPhoneInvalid);
       return;
     }
-    if (mode === 'email' && !email.includes('@')) {
-      setError(t.loginEmailInvalid);
+    if (mode === 'username' && username.trim().length < 3) {
+      setError(t.loginUsernameInvalid);
       return;
     }
     if (password.length < 8) {
@@ -71,7 +71,7 @@ export default function Login() {
 
   const switchMode = () => {
     setError(null);
-    setMode((m) => (m === 'phone' ? 'email' : 'phone'));
+    setMode((m) => (m === 'phone' ? 'username' : 'phone'));
   };
 
   const version = Constants.expoConfig?.version ?? '';
@@ -130,18 +130,17 @@ export default function Login() {
             />
           ) : (
             <DField
-              label={t.email}
-              icon="mail-outline"
-              value={email}
+              label={t.username}
+              icon="person-outline"
+              value={username}
               onChangeText={(v) => {
-                setEmail(v);
+                setUsername(v);
                 setError(null);
               }}
-              placeholder="xodim@tozahudud.uz"
+              placeholder="dilshod.karimov"
               autoCapitalize="none"
               autoCorrect={false}
-              keyboardType="email-address"
-              autoComplete="email"
+              autoComplete="username"
             />
           )}
 
@@ -208,12 +207,12 @@ export default function Login() {
             className="mx-auto mt-4 min-h-[44px] flex-row items-center justify-center px-3 active:opacity-60"
           >
             <Ionicons
-              name={mode === 'phone' ? 'mail-outline' : 'call-outline'}
+              name={mode === 'phone' ? 'person-outline' : 'call-outline'}
               size={15}
               color={drv.brand}
             />
             <Text className="ml-1.5 font-m700 text-[13px] text-brand">
-              {mode === 'phone' ? t.loginWithEmail : t.loginWithPhone}
+              {mode === 'phone' ? t.loginWithUsername : t.loginWithPhone}
             </Text>
           </Pressable>
 

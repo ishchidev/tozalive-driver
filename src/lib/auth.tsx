@@ -15,9 +15,10 @@ import { userFromToken, type AuthUser } from './auth-token';
 export { userFromToken, type AuthUser } from './auth-token';
 
 /** O'zbek telefon raqamini kanonik `+998XXXXXXXXX` ga keltiradi; telefon
- *  bo'lmasa (email) null. "90 123 45 67", "998901234567", "+998 90…" qabul. */
+ *  bo'lmasa (username) null. "90 123 45 67", "998901234567", "+998 90…" qabul. */
 export function normalizePhone(value: string): string | null {
-  if (value.includes('@')) return null;
+  // Harfli qiymat — username/email; ichidagi raqamlar telefon deb olinmasin.
+  if (/[a-z@]/i.test(value)) return null;
   const digits = value.replace(/\D/g, '');
   if (digits.length === 9) return `+998${digits}`;
   if (digits.length === 12 && digits.startsWith('998')) return `+${digits}`;
@@ -27,7 +28,7 @@ export function normalizePhone(value: string): string | null {
 interface AuthState {
   ready: boolean;
   user: AuthUser | null;
-  /** `login` — email YOKI telefon (+998…). Telefon bo'lsa `{phone}` yuboriladi. */
+  /** `login` — username YOKI telefon (+998…). Telefon bo'lsa `{phone}` yuboriladi. */
   signIn: (login: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -65,7 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const phone = normalizePhone(login);
     const body = phone
       ? { phone, password }
-      : { email: login.trim().toLowerCase(), password };
+      : { username: login.trim(), password };
     const res = await api.post('/auth/login', body);
     const token: string | undefined = res.data?.accessToken;
     if (!token) throw new Error('no token');
