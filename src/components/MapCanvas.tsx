@@ -4,6 +4,12 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { LatLng, LngLat, ServiceStreet } from '@/api/mapping';
 import { colors, drv } from '@/theme/tokens';
 
+// react-native-webview 14 turida `ref` ko'rsatilmagan (ish vaqtida forwardRef).
+type WebViewHandle = { injectJavaScript: (js: string) => void };
+const MapWebView = WebView as React.ComponentType<
+  React.ComponentProps<typeof WebView> & React.RefAttributes<WebViewHandle>
+>;
+
 export interface MapPoint {
   lat: number;
   lng: number;
@@ -311,7 +317,7 @@ export function MapCanvas({
   fitPadding,
   zoomControl,
 }: Props) {
-  const webRef = useRef<WebView | null>(null);
+  const webRef = useRef<WebViewHandle | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -416,7 +422,7 @@ export function MapCanvas({
 
   return (
     <View className="flex-1 bg-canvas">
-      <WebView
+      <MapWebView
         ref={webRef}
         originWhitelist={['*']}
         source={{ html, baseUrl: MAPS_REFERRER }}

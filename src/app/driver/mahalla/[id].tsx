@@ -103,24 +103,17 @@ export default function AssignmentDetails() {
               className="absolute right-3.5 h-12 w-12 items-center justify-center rounded-full bg-white active:opacity-80"
               style={[{ bottom: 36 }, drvShadow.md]}
             >
-              <Ionicons name="locate" size={21} color={drv.ink} />
+              <Ionicons name="locate" size={24} color={drv.ink} />
             </Pressable>
           </>
         )}
       </View>
 
       <BottomPanel>
-        <View className="flex-row items-start justify-between">
-          <View className="mr-3 flex-1">
-            <Text className="font-m800 text-[18px] leading-[23px] text-[#0E1A13]" numberOfLines={2}>
-              {name}
-            </Text>
-            {data?.mahalla.tuman ? (
-              <Text className="mt-0.5 font-m600 text-[12.5px] text-ink2" numberOfLines={1}>
-                {data.mahalla.tuman}
-              </Text>
-            ) : null}
-          </View>
+        <View className="min-h-[34px] flex-row items-center justify-between">
+          <Text className="mr-3 flex-1 font-m700 text-[17px] text-ink2" numberOfLines={1}>
+            {data?.mahalla.tuman ?? ''}
+          </Text>
           {chip ? <Chip label={chip.label} tone={chip.tone} /> : null}
         </View>
 
@@ -134,14 +127,14 @@ export default function AssignmentDetails() {
         ) : (
           <View className="mt-3 flex-row items-center rounded-dmd bg-dbg px-3.5 py-3">
             <Ionicons name="map-outline" size={18} color={drv.ink2} />
-            <Text className="ml-2.5 flex-1 font-m500 text-[13px] leading-[18px] text-ink2">{t.noRouteYet}</Text>
+            <Text className="ml-2.5 flex-1 font-m500 text-[15px] leading-[22px] text-ink2">{t.noRouteYet}</Text>
           </View>
         )}
 
         {!vehicle && !isLoading ? (
           <View className="mt-2.5 flex-row items-center">
             <Ionicons name="alert-circle-outline" size={14} color={drv.ink2} />
-            <Text className="ml-1.5 flex-1 font-m600 text-[12px] text-ink2">{t.mapVehicleOffline}</Text>
+            <Text className="ml-1.5 flex-1 font-m600 text-[14px] text-ink2">{t.mapVehicleOffline}</Text>
           </View>
         ) : null}
 

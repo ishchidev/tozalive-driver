@@ -7,12 +7,6 @@
     "icon": "./assets/images/icon.png",
     "scheme": "tozalivedriver",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/images/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0B7A3B"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.tozalive.driver",

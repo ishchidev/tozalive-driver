@@ -13,7 +13,7 @@ import Constants from 'expo-constants';
 import { Redirect, router } from 'expo-router';
 import { isAxiosError } from 'axios';
 import { useAuth } from '@/lib/auth';
-import { BrandLogo, DButton, DField, gradient } from '@/components/drv';
+import { BrandLogo, DButton, DField, gradient, HazardBand } from '@/components/drv';
 import { drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
 import { formatUzPhone, phoneDigits } from '@/lib/phone';
@@ -92,22 +92,14 @@ export default function Login() {
           className="overflow-hidden px-6 pb-10"
           style={[{ paddingTop: insets.top + 48 }, gradient('linear-gradient(160deg, #0A3A22, #072E1B)', drv.dark)]}
         >
-          <View
-            pointerEvents="none"
-            className="absolute -right-20 -top-16 h-64 w-64 rounded-full"
-            style={{ backgroundColor: 'rgba(111,191,63,0.10)' }}
-          />
-          <View
-            pointerEvents="none"
-            className="absolute -left-16 top-32 h-44 w-44 rounded-full"
-            style={{ backgroundColor: 'rgba(15,122,60,0.35)' }}
-          />
           <View className="items-center">
             <BrandLogo />
-            <Text className="mt-6 text-center font-m800 text-[22px] text-white">{t.loginTitle}</Text>
-            <Text className="mt-2 text-center font-m500 text-[13.5px] text-white/70">{t.loginOrg}</Text>
+            <Text className="mt-6 text-center font-m800 text-[24px] text-white">{t.loginTitle}</Text>
+            <Text className="mt-2 text-center font-m500 text-[15px] text-white/70">{t.loginOrg}</Text>
           </View>
         </View>
+
+        <HazardBand />
 
         {/* FORM */}
         <View className="flex-1 px-4 pt-5">
@@ -125,7 +117,6 @@ export default function Login() {
               keyboardType="phone-pad"
               textContentType="telephoneNumber"
               autoComplete="tel"
-              maxLength={12}
               returnKeyType="next"
             />
           ) : (
@@ -180,7 +171,7 @@ export default function Login() {
               className="mt-3 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-3"
             >
               <Ionicons name="alert-circle" size={17} color={drv.danger} />
-              <Text className="ml-2 flex-1 font-m600 text-[13px] text-[#B02A2A]">{error}</Text>
+              <Text className="ml-2 flex-1 font-m600 text-[15px] text-[#B02A2A]">{error}</Text>
             </View>
           ) : null}
 
@@ -211,13 +202,13 @@ export default function Login() {
               size={15}
               color={drv.brand}
             />
-            <Text className="ml-1.5 font-m700 text-[13px] text-brand">
+            <Text className="ml-1.5 font-m700 text-[15px] text-brand">
               {mode === 'phone' ? t.loginWithUsername : t.loginWithPhone}
             </Text>
           </Pressable>
 
           <Text
-            className="mb-2 mt-1 text-center font-m500 text-[11.5px] text-ink2"
+            className="mb-2 mt-1 text-center font-m500 text-[14px] text-ink2"
             style={{ marginBottom: insets.bottom + 12 }}
           >
             {t.appVersionLine} {version}

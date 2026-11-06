@@ -18,6 +18,7 @@ import {
 import type { LngLat } from '@/api/mapping';
 import { MapCanvas, type MapSessionStreet } from '@/components/MapCanvas';
 import {
+  AppBar,
   BusyLine,
   DButton,
   DCard,
@@ -45,17 +46,11 @@ import { t } from '@/lib/i18n';
 /** Qisqa ekran (masalan 360×640): panel ixchamlashadi. */
 const COMPACT_H = 700;
 
-/** Jonli ish vaqti — faqat shu kichik komponent har soniyada qayta chiziladi. */
-function WorkTimer({ base, baseAt, running }: { base: number; baseAt: number; running: boolean }) {
-  const secs = useLiveSeconds(base, baseAt, running);
-  return <Metric value={fmtWork(secs, { h: t.hoursWord, m: t.minShort })} label={t.workTime} compact />;
-}
-
-/** Ixcham rejim: km + ish vaqti bitta qatorda. */
+/** km + jonli ish vaqti bitta qatorda — faqat shu kichik komponent har soniyada qayta chiziladi. */
 function InlineStats({ km, base, baseAt, running }: { km: number; base: number; baseAt: number; running: boolean }) {
   const secs = useLiveSeconds(base, baseAt, running);
   return (
-    <Text className="mt-2 text-center font-m700 text-[12.5px] text-ink2" numberOfLines={1}>
+    <Text className="mt-2 text-center font-m700 text-[14px] text-ink2" numberOfLines={1}>
       <Text className="text-[#0E1A13]">{fmtKm(km)}</Text> {t.kmTravelled} · <Text className="text-[#0E1A13]">{fmtWork(secs, { h: t.hoursWord, m: t.minShort })}</Text>
     </Text>
   );
@@ -66,7 +61,7 @@ function ErrorLine({ text }: { text: string | null }) {
   return (
     <View accessibilityRole="alert" className="mt-2.5 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-2.5">
       <Ionicons name="alert-circle" size={17} color={drv.danger} />
-      <Text className="ml-2 flex-1 font-m600 text-[13px] text-[#B02A2A]">{text}</Text>
+      <Text className="ml-2 flex-1 font-m600 text-[15px] text-[#B02A2A]">{text}</Text>
     </View>
   );
 }
@@ -75,10 +70,10 @@ function PanelHero({ icon, title, sub, compact }: { icon: 'location' | 'checkmar
   return (
     <View className="items-center pt-1">
       <PopIcon icon={icon} size={compact ? 44 : 56} bg={drv.accentSoft} color={drv.brand} />
-      <Text accessibilityRole="header" className="mt-3 text-center font-m800 text-[19px] leading-[24px] text-[#0E1A13]">
+      <Text accessibilityRole="header" className="mt-3 text-center font-m800 text-[21px] leading-[28px] text-[#0E1A13]">
         {title}
       </Text>
-      <Text className="mb-1 mt-1 text-center font-m600 text-[13px] text-ink2">{sub}</Text>
+      <Text className="mb-1 mt-1 text-center font-m600 text-[15px] text-ink2">{sub}</Text>
     </View>
   );
 }
@@ -253,36 +248,23 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   if (phase === 'working') {
     panel = (
       <>
-        <View className="flex-row items-center justify-between">
-          <Text className="mr-3 flex-1 font-m800 text-[17px] leading-[21px] text-[#0E1A13]" numberOfLines={compact ? 1 : 2}>
-            {s.mahallaName}
-          </Text>
-          <Text className="font-m700 text-[14px] text-[#0E1A13]">
-            <Text className="text-brand">{s.streetsDone}</Text> / {s.streetsTotal} {t.streetWord}
-          </Text>
-        </View>
-        <View className={`${compact ? 'mt-1' : 'mt-2'} flex-row items-end justify-between`}>
+        <View className="flex-row items-end justify-between">
           <Text
             className="font-m800 text-[#0E1A13]"
-            style={{ fontSize: compact ? 22 : 26, lineHeight: compact ? 26 : 30, letterSpacing: -0.5 }}
+            style={{ fontSize: compact ? 28 : 36, lineHeight: compact ? 34 : 42, letterSpacing: -0.5 }}
           >
             {pct}%
           </Text>
-          <Text className="mb-1 font-m700 text-[11.5px] text-ink2">{t.doneWord}</Text>
+          <Text className="mb-1 font-m700 text-[17px] text-[#0E1A13]">
+            <Text className="text-brand">{s.streetsDone}</Text> / {s.streetsTotal} {t.streetWord}
+          </Text>
         </View>
         <View className={compact ? 'mt-1.5' : 'mt-2'}>
           <ProgressBar value={s.progress} height={compact ? 10 : 12} />
         </View>
-        {compact ? (
-          <InlineStats km={s.distanceKm} base={s.workSeconds} baseAt={dataUpdatedAt} running={s.status === 'active'} />
-        ) : (
-          <View className="mt-3 flex-row gap-2.5">
-            <Metric value={fmtKm(s.distanceKm)} label={t.kmTravelled} compact />
-            <WorkTimer base={s.workSeconds} baseAt={dataUpdatedAt} running={s.status === 'active'} />
-          </View>
-        )}
+        <InlineStats km={s.distanceKm} base={s.workSeconds} baseAt={dataUpdatedAt} running={s.status === 'active'} />
         <Text
-          className={`${compact ? 'mt-1.5' : 'mt-2.5'} text-center font-m600 text-[11.5px] leading-[15px] text-ink2`}
+          className={`${compact ? 'mt-1.5' : 'mt-2.5'} text-center font-m600 text-[14px] leading-[19px] text-ink2`}
           numberOfLines={compact ? 1 : 2}
         >
           {s.streetsTotal === 0 ? t.noStreetsSession : canEdit ? t.tapStreetHint : t.viewOnly}
@@ -306,8 +288,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
             <View className="mt-[9px]">
               <DButton
                 label={t.finishWork}
-                variant={canFinish ? 'accent' : 'primary'}
-                size={btnSize}
+                                size={btnSize}
                 icon="checkmark"
                 dimmed={!canFinish}
                 accessibilityHint={canFinish ? undefined : `${t.finishLeftPrefix} ${remaining} ${t.finishLeftSuffix}`}
@@ -368,7 +349,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
           <Metric center value={lfKm != null ? etaMinutes(lfKm) : '—'} label={t.minutesUnit} />
         </View>
         <BusyLine text={t.headingLandfill} />
-        <Text className="-mt-1.5 text-center font-m600 text-[11.5px] text-ink2" numberOfLines={2}>
+        <Text className="-mt-1.5 text-center font-m600 text-[14px] text-ink2" numberOfLines={2}>
           {t.progressKept}
         </Text>
         {canEdit ? (
@@ -447,7 +428,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
             className="mr-2 h-12 w-12 items-center justify-center rounded-dmd bg-white active:opacity-80"
             style={drvShadow.sm}
           >
-            <Ionicons name="home-outline" size={21} color={drv.ink} />
+            <Ionicons name="home-outline" size={24} color={drv.ink} />
           </Pressable>
           <View pointerEvents="box-none" className="flex-1 flex-row items-start justify-between">
             <MapCard eyebrow={cardEyebrow.text} eyebrowColor={cardEyebrow.color} title={cardTitle} />
@@ -467,7 +448,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         className="absolute right-3.5 h-12 w-12 items-center justify-center rounded-full bg-white active:opacity-80"
         style={[{ bottom: panelH + 12 }, drvShadow.md]}
       >
-        <Ionicons name="locate" size={21} color={drv.ink} />
+        <Ionicons name="locate" size={24} color={drv.ink} />
       </Pressable>
 
       {/* Pastki panel (maketdagi .actionbar.map-actions > .bottom-panel) */}
@@ -491,13 +472,13 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
       {/* Mashina to'ldi → poligonga */}
       <Sheet open={sheet === 'full'} onClose={() => setSheet(null)} icon="bus-outline" tone="amber" title={t.fullTitle}>
         <View className="mt-3.5 rounded-dlg border border-[#F0DCB3] bg-warnSoft p-4">
-          <Text className="font-m600 text-[13px] leading-[18px] text-[#8A5A0A]">{t.fullNote}</Text>
+          <Text className="font-m600 text-[15px] leading-[22px] text-[#8A5A0A]">{t.fullNote}</Text>
         </View>
         <View className="mt-3.5 flex-row items-center justify-between px-1">
-          <Text className="mr-3 flex-1 font-m600 text-[14px] text-ink2" numberOfLines={2}>
+          <Text className="mr-3 flex-1 font-m600 text-[16px] text-ink2" numberOfLines={2}>
             {s.mahallaName}
           </Text>
-          <Text className="font-m800 text-[14px] text-brand">
+          <Text className="font-m800 text-[16px] text-brand">
             {pct}
             {t.pctDoneSuffix}
           </Text>
@@ -536,7 +517,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
 
       {/* Hududga qaytdingiz → davom ettirish */}
       <Sheet open={sheet === 'returned'} onClose={() => setSheet(null)} icon="location" tone="green" title={t.returnedTitle}>
-        <Text className="mb-0.5 mt-2 text-center font-m600 text-[13px] text-ink2">{t.returnedSub}</Text>
+        <Text className="mb-0.5 mt-2 text-center font-m600 text-[15px] text-ink2">{t.returnedSub}</Text>
         <View className="mt-4 flex-row gap-2.5">
           <Metric value={`${pct}%`} label={t.savedWord} accent />
           <Metric value={`${s.streetsDone} / ${s.streetsTotal}`} label={t.streetWord} />
@@ -557,7 +538,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
       {/* Bajarilgan ko'cha belgisini bekor qilish */}
       <Sheet open={!!streetSheet} onClose={() => setSheet(null)} icon="arrow-undo" tone="amber" title={t.unmarkTitle}>
         {streetName ? (
-          <Text className="mt-2 text-center font-m700 text-[14px] text-ink2" numberOfLines={2}>
+          <Text className="mt-2 text-center font-m700 text-[16px] text-ink2" numberOfLines={2}>
             {streetName}
           </Text>
         ) : null}
@@ -582,7 +563,6 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
 }
 
 export default function SessionScreen() {
-  const insets = useSafeAreaInsets();
   const { vehicle } = useSelectedVehicle();
   const plate = vehicle?.plate ?? '';
   const q = useActiveSession(plate, { poll: true });
@@ -604,8 +584,10 @@ export default function SessionScreen() {
   }
   if (!session || session.status !== 'active') {
     return (
-      <View className="flex-1 justify-center bg-dbg p-4" style={{ paddingTop: insets.top }}>
-        <StatusBar style="dark" />
+      <View className="flex-1 bg-dbg">
+        <StatusBar style="light" />
+        <AppBar title={t.noActiveTitle} onBack={() => router.dismissTo('/driver')} />
+        <View className="flex-1 justify-center p-4">
         <DCard>
           {q.isError ? (
             <StateView icon="warning-outline" tone="red" title={t.serverErrTitle} text={t.serverErrSub} action={t.retry} onAction={() => q.refetch()} />
@@ -616,6 +598,7 @@ export default function SessionScreen() {
             <DButton label={t.toHome} variant="outline" size="lg" icon="home-outline" haptic={false} onPress={() => router.dismissTo('/driver')} />
           </View>
         </DCard>
+        </View>
       </View>
     );
   }

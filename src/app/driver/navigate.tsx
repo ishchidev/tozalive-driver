@@ -211,14 +211,14 @@ export default function NavigateToArea() {
         {dest ? (
           <>
             <BusyLine text={`${name} ${t.headingToSuffix}`} />
-            <Text className="-mt-1.5 text-center font-m600 text-[12px] text-ink2">{t.estNote}</Text>
+            <Text className="-mt-1.5 text-center font-m600 text-[14px] text-ink2">{t.estNote}</Text>
           </>
         ) : (
-          <Text className="py-3 text-center font-m600 text-[13px] text-ink2">{t.locationUnknown}</Text>
+          <Text className="py-3 text-center font-m600 text-[15px] text-ink2">{t.locationUnknown}</Text>
         )}
         {canEdit ? (
           <View className="mt-3">
-            <DButton label={t.arrivedManual} variant="outline" size="lg" icon="flag-outline" onPress={() => setSheet('manual')} />
+            <DButton label={t.arrivedManual} size="xl" icon="flag" onPress={() => setSheet('manual')} />
           </View>
         ) : null}
         <DButton label={t.cancelRoute} variant="ghost" size="md" haptic={false} onPress={() => router.back()} />
@@ -235,7 +235,7 @@ export default function NavigateToArea() {
         tone="green"
         title={`${name} ${t.enteredSuffix}`}
       >
-        <Text className="mb-0.5 mt-2 text-center font-m600 text-[13px] text-ink2">
+        <Text className="mb-0.5 mt-2 text-center font-m600 text-[15px] text-ink2">
           {sheet === 'gps' ? t.enteredSubGps : t.enteredSubManual}
         </Text>
         <View className="mt-4 flex-row gap-2.5">
@@ -245,7 +245,7 @@ export default function NavigateToArea() {
         {error ? (
           <View accessibilityRole="alert" className="mt-3 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-3">
             <Ionicons name="alert-circle" size={17} color={drv.danger} />
-            <Text className="ml-2 flex-1 font-m600 text-[13px] text-[#B02A2A]">{error}</Text>
+            <Text className="ml-2 flex-1 font-m600 text-[15px] text-[#B02A2A]">{error}</Text>
           </View>
         ) : null}
         <View className="pt-4">
@@ -274,7 +274,7 @@ export default function NavigateToArea() {
               }}
             />
           ) : (
-            <Text className="text-center font-m600 text-[13px] text-ink2">{t.viewOnly}</Text>
+            <Text className="text-center font-m600 text-[15px] text-ink2">{t.viewOnly}</Text>
           )}
           <View className="mt-1.5">
             <DButton label={t.cancel} variant="ghost" size="md" haptic={false} onPress={() => setSheet(null)} />

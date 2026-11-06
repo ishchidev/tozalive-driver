@@ -23,6 +23,7 @@ import { drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
 import { formatUzPhone, phoneDigits, prettyUzPhone } from '@/lib/phone';
 import { fmtPlate } from '@/lib/format';
+import { isPlateComplete, isTechPassportComplete, maskPlate, maskTechPassport } from '@/lib/masks';
 
 const VEHICLE_TYPES: { key: ApplicationVehicleType; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: 'musorovoz', label: t.vt_musorovoz, icon: 'bus-outline' },
@@ -51,8 +52,8 @@ export default function Register() {
       submitDriverApplication({
         fullName: fullName.trim(),
         vehicleType,
-        plate: plate.trim().toUpperCase(),
-        techPassport: tech.trim().toUpperCase(),
+        plate,
+        techPassport: tech,
         phone: `+998${phone}`,
         password: pass,
       }),
@@ -76,8 +77,8 @@ export default function Register() {
       return false;
     };
     if (fullName.trim().length < 2) return fail('name', t.regErrName);
-    if (plate.trim().length < 4) return fail('plate', t.regErrPlate);
-    if (tech.trim().length < 4) return fail('tech', t.regErrTech);
+    if (!isPlateComplete(plate)) return fail('plate', t.regErrPlate);
+    if (!isTechPassportComplete(tech)) return fail('tech', t.regErrTech);
     if (phone.length !== 9) return fail('phone', t.loginPhoneInvalid);
     if (pass.length < 8) return fail('pass', t.regErrPass);
     if (pass !== pass2) return fail('pass2', t.regErrPassMatch);
@@ -109,7 +110,7 @@ export default function Register() {
             <Text className="mt-5 font-m800 text-[24px] text-[#0E1A13]" style={{ letterSpacing: -0.4 }}>
               {t.regSentTitle}
             </Text>
-            <Text className="mt-2 px-4 text-center font-m600 text-[13.5px] leading-5 text-ink2">
+            <Text className="mt-2 px-4 text-center font-m600 text-[15px] leading-[23px] text-ink2">
               {t.regSentSub}
             </Text>
           </View>
@@ -123,8 +124,8 @@ export default function Register() {
           <View className="mt-3 flex-row items-center rounded-dlg border border-[#CFDCF8] bg-infoSoft p-4">
             <Ionicons name="time-outline" size={22} color={drv.info} />
             <View className="ml-3 flex-1">
-              <Text className="font-m800 text-[14.5px] text-[#1F52C0]">{t.regSentWaiting}</Text>
-              <Text className="mt-0.5 font-m600 text-[12px] text-[#3B62C0]">{t.regSentHint}</Text>
+              <Text className="font-m800 text-[16px] text-[#1F52C0]">{t.regSentWaiting}</Text>
+              <Text className="mt-0.5 font-m600 text-[14px] text-[#3B62C0]">{t.regSentHint}</Text>
             </View>
           </View>
 
@@ -142,8 +143,8 @@ export default function Register() {
       className="flex-1 bg-dbg"
       behavior="padding"
     >
-      <StatusBar style="dark" />
-      <AppBar tone="plain" title={t.registerTitle} sub={t.registerSub} onBack={() => router.back()} />
+      <StatusBar style="light" />
+      <AppBar title={t.registerTitle} sub={t.registerSub} onBack={() => router.back()} />
 
       <ScrollView
         contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
@@ -180,12 +181,12 @@ export default function Register() {
                     Haptics.selectionAsync().catch(() => {});
                     setVehicleType(vt.key);
                   }}
-                  className={`min-h-[64px] flex-1 items-center justify-center rounded-dmd border-[1.5px] px-1.5 py-2 active:opacity-80 ${
+                  className={`min-h-[76px] flex-1 items-center justify-center rounded-dmd border-[1.5px] px-1.5 py-2 active:opacity-80 ${
                     sel ? 'border-brand bg-accentSoft' : 'border-dline bg-white'
                   }`}
                 >
-                  <Ionicons name={vt.icon} size={20} color={drv.brand} />
-                  <Text className="mt-1 font-m600 text-[13px] text-[#0E1A13]" numberOfLines={1}>
+                  <Ionicons name={vt.icon} size={24} color={drv.brand} />
+                  <Text className="mt-1 font-m600 text-[15px] text-[#0E1A13]" numberOfLines={1}>
                     {vt.label}
                   </Text>
                 </Pressable>
@@ -200,13 +201,13 @@ export default function Register() {
             icon="card-outline"
             value={plate}
             onChangeText={(v) => {
-              setPlate(v.toUpperCase());
+              setPlate(maskPlate(v));
               clearErr('plate');
             }}
             placeholder={t.platePlaceholder}
             autoCapitalize="characters"
             autoCorrect={false}
-            maxLength={16}
+            maxLength={11}
             invalid={invalid === 'plate'}
           />
         </View>
@@ -217,13 +218,13 @@ export default function Register() {
             icon="document-text-outline"
             value={tech}
             onChangeText={(v) => {
-              setTech(v.toUpperCase());
+              setTech(maskTechPassport(v));
               clearErr('tech');
             }}
             placeholder={t.techPassportPlaceholder}
             autoCapitalize="characters"
             autoCorrect={false}
-            maxLength={20}
+            maxLength={11}
             invalid={invalid === 'tech'}
           />
         </View>
@@ -240,8 +241,8 @@ export default function Register() {
             }}
             placeholder="90 123 45 67"
             keyboardType="phone-pad"
+            textContentType="telephoneNumber"
             autoComplete="tel"
-            maxLength={12}
             invalid={invalid === 'phone'}
           />
         </View>
@@ -295,7 +296,7 @@ export default function Register() {
           />
         </View>
 
-        <Text className="mt-4 px-2 text-center font-m600 text-[11.5px] text-ink2">{t.registerNote}</Text>
+        <Text className="mt-4 px-2 text-center font-m600 text-[14px] text-ink2">{t.registerNote}</Text>
       </ScrollView>
 
       {/* Pastki amal paneli — bosh barmoq zonasi */}
@@ -306,7 +307,7 @@ export default function Register() {
         {error ? (
           <View accessibilityRole="alert" className="mb-3 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-3">
             <Ionicons name="alert-circle" size={17} color={drv.danger} />
-            <Text className="ml-2 flex-1 font-m600 text-[13px] text-[#B02A2A]">{error}</Text>
+            <Text className="ml-2 flex-1 font-m600 text-[15px] text-[#B02A2A]">{error}</Text>
           </View>
         ) : null}
         <DButton label={t.registerSubmit} size="xl" loading={submit.isPending} onPress={onSubmit} />

@@ -2,6 +2,8 @@
 module.exports = {
   content: ['./src/**/*.{js,jsx,ts,tsx}'],
   presets: [require('nativewind/preset')],
+  // Ilova faqat yorug' rejimda (app.json). 'media' bo'lsa css-interop veb'da xato tashlaydi.
+  darkMode: 'class',
   theme: {
     extend: {
       colors: {
@@ -26,21 +28,21 @@ module.exports = {
         sky: '#2E6CA6',
         // ── HAYDOVCHI dizayn tizimi (TOZALIVE Haydovchi maketi) ──────────────
         // Faqat driver/* + login/register ekranlarida. Mapper tokenlariga tegmaydi.
-        dark: '#072E1B',
-        brand: '#0F7A3C',
-        brandPress: '#0B6531',
-        accent: '#6FBF3F',
-        accentSoft: '#E9F6E0',
-        ink2: '#5C6B62',
-        ink3: '#8A968E',
-        dline: '#E6EBE7',
-        dbg: '#EEF2EE',
-        warn: '#E0930F',
-        warnSoft: '#FBF0DC',
-        danger: '#DE3B3B',
-        dangerSoft: '#FBE7E7',
-        info: '#2F6FED',
-        infoSoft: '#E6EEFD',
+        dark: '#06291E',
+        brand: '#046854',
+        brandPress: '#03523F',
+        accent: '#C6F135',
+        accentSoft: '#E1F2EA',
+        ink2: '#43534C',
+        ink3: '#6B7A73',
+        dline: '#D5DFD9',
+        dbg: '#EBF0ED',
+        warn: '#B45F06',
+        warnSoft: '#FCEBD2',
+        danger: '#C62828',
+        dangerSoft: '#FBE4E2',
+        info: '#1D5FD1',
+        infoSoft: '#E3ECFC',
       },
       fontFamily: {
         // Montserrat (expo-google-fonts) — Android custom font'da font-weight
@@ -54,9 +56,9 @@ module.exports = {
         card: '22px',
         field: '14px',
         pill: '999px',
-        dlg: '20px',
-        dmd: '14px',
-        dsm: '10px',
+        dlg: '22px',
+        dmd: '16px',
+        dsm: '12px',
       },
     },
   },

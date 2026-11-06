@@ -8,7 +8,7 @@ export function formatUzPhone(digits: string): string {
 /** Kiritilgan matndan faqat milliy 9 raqamni oladi ("+998" yopishtirilsa ham). */
 export function phoneDigits(value: string): string {
   let d = value.replace(/\D/g, '');
-  if (d.length > 9 && d.startsWith('998')) d = d.slice(3);
+  if ((d.length > 9 || value.trim().startsWith('+')) && d.startsWith('998')) d = d.slice(3);
   return d.slice(0, 9);
 }
 

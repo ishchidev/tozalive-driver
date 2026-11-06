@@ -21,7 +21,6 @@ import {
   type DriverVehicle,
   type ShiftStop,
 } from '@/api/driver';
-import type { WorkSession } from '@/api/session';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
 import { useAuth } from '@/lib/auth';
 import { shortDate, useShift } from '@/lib/use-shift';
@@ -34,10 +33,11 @@ import {
   Chip,
   DButton,
   DCard,
-  ListItem,
-  Metric,
+  HazardBand,
+  PlateBadge,
   ProgressBar,
   StateView,
+  type IconName,
 } from '@/components/drv';
 import { QueueBanner } from '@/components/queue-banner';
 import { drv } from '@/theme/tokens';
@@ -83,27 +83,21 @@ const VehicleRow = memo(function VehicleRow({
   item: DriverVehicle;
   onSelect: (v: DriverVehicle) => void;
 }) {
-  const live = item.holat === 'active';
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={fmtPlate(item.plate)}
       onPress={() => onSelect(item)}
-      className="mb-2.5 min-h-[72px] flex-row items-center rounded-dmd border border-dline bg-white px-4 py-3.5 active:bg-[#F5F8F5]"
+      className="mb-2.5 min-h-[88px] flex-row items-center rounded-dmd border border-dline bg-white px-4 py-3.5 active:bg-[#F5F8F5]"
     >
-      <View className="mr-3 h-11 w-11 items-center justify-center rounded-xl bg-accentSoft">
-        <Ionicons name="bus" size={20} color={drv.brand} />
-      </View>
-      <View className="flex-1">
-        <Text className="font-m700 text-[15px] text-[#0E1A13]" numberOfLines={1}>
-          {fmtPlate(item.plate)}
-        </Text>
-        <Text className="mt-0.5 font-m500 text-[12.5px] text-ink2" numberOfLines={2}>
-          {[fmtVehicleType(item.turi), item.tuman, item.haydovchi].filter(Boolean).join(' · ') || '—'}
+      <View className="mr-2 flex-1">
+        <PlateBadge plate={item.plate} />
+        <Text className="mt-2 font-m500 text-[15px] text-ink2" numberOfLines={1}>
+          {[item.tuman, fmtVehicleType(item.turi)].filter(Boolean).join(' · ') || '—'}
         </Text>
       </View>
-      <View className="mr-2 h-2.5 w-2.5 rounded-full" style={{ backgroundColor: live ? drv.accent : drv.line }} />
-      <Ionicons name="chevron-forward" size={18} color={drv.ink3} />
+      {item.holat === 'active' ? <Chip small label={t.moduleActive} tone="green" /> : null}
+      <Ionicons name="chevron-forward" size={22} color={drv.ink2} style={{ marginLeft: 6 }} />
     </Pressable>
   );
 });
@@ -132,15 +126,15 @@ function VehiclePicker() {
       <StatusBar style="light" />
       <AppBar title={t.chooseVehicle} sub={t.chooseVehicleSub} />
       <View className="px-4 pt-4">
-        <View className="h-[54px] flex-row items-center rounded-dmd border-[1.5px] border-dline bg-white px-3.5">
-          <Ionicons name="search" size={18} color={drv.brand} />
+        <View className="h-[60px] flex-row items-center rounded-dmd border-[1.5px] border-dline bg-white px-4">
+          <Ionicons name="search" size={22} color={drv.brand} />
           <TextInput
             value={search}
             onChangeText={setSearch}
             placeholder={t.searchVehicle}
             placeholderTextColor={drv.ink3}
             accessibilityLabel={t.searchVehicle}
-            className="ml-2.5 h-full flex-1 font-m600 text-[15px] text-[#0E1A13]"
+            className="ml-2.5 h-full flex-1 font-m600 text-[18px] text-[#0E1A13] outline-none"
           />
         </View>
       </View>
@@ -216,27 +210,27 @@ const StopRow = memo(function StopRow({
         accessibilityRole="button"
         accessibilityLabel={`${stop.mahallaName}${stop.done ? `, ${t.done}` : ''}`}
         onPress={() => onOpen(stop)}
-        className="min-h-[60px] flex-1 flex-row items-center py-2.5 pl-3.5 pr-2 active:opacity-70"
+        className="min-h-[76px] flex-1 flex-row items-center py-3 pl-3.5 pr-2 active:opacity-70"
       >
         <View
-          className="mr-3 h-9 w-9 items-center justify-center rounded-[10px]"
+          className="mr-3 h-12 w-12 items-center justify-center rounded-dsm"
           style={{ backgroundColor: stop.done ? drv.brand : drv.accentSoft }}
         >
           {stop.done ? (
-            <Ionicons name="checkmark" size={19} color={drv.white} />
+            <Ionicons name="checkmark" size={26} color={drv.white} />
           ) : (
-            <Text className="font-m800 text-[14px] text-brand">{index + 1}</Text>
+            <Text className="font-m800 text-[19px] text-brand">{index + 1}</Text>
           )}
         </View>
         <View className="flex-1">
           <Text
-            className="font-m700 text-[14px] leading-[18px]"
+            className="font-m700 text-[16px] leading-[22px]"
             style={{ color: stop.done ? drv.ink2 : drv.ink }}
             numberOfLines={2}
           >
             {stop.mahallaName}
           </Text>
-          <Text className="mt-0.5 font-m500 text-[12px] text-ink2" numberOfLines={1}>
+          <Text className="mt-0.5 font-m500 text-[14px] text-ink2" numberOfLines={1}>
             {[stop.tuman, stop.streetCount != null ? `${stop.streetCount} ${t.streetsUnit}` : null]
               .filter(Boolean)
               .join(' · ') || '—'}
@@ -251,15 +245,15 @@ const StopRow = memo(function StopRow({
             accessibilityLabel={stop.done ? t.undoDone : t.markDone}
             onPress={() => onToggle(stop)}
             disabled={pending}
-            className="h-12 w-12 items-center justify-center rounded-full active:opacity-70"
+            className="h-14 w-14 items-center justify-center rounded-full active:opacity-70"
           >
             {pending ? (
               <ActivityIndicator color={drv.brand} size="small" />
             ) : (
               <Ionicons
                 name={stop.done ? 'checkmark-circle' : 'ellipse-outline'}
-                size={26}
-                color={stop.done ? drv.brand : drv.ink3}
+                size={34}
+                color={stop.done ? drv.brand : drv.ink2}
               />
             )}
           </Pressable>
@@ -273,89 +267,81 @@ const StopRow = memo(function StopRow({
   );
 });
 
-// ─── Topshiriq kartasi (maketdagi #home-assign) ──────────────────────────────
+// ─── Qahramon blok: bugun nima qilish kerak ──────────────────────────────────
 
-function AssignmentCard({
-  name,
-  tuman,
-  chip,
-  streetCount,
-  streetKm,
-  progress,
-  onPress,
-}: {
-  name: string;
-  tuman: string | null | undefined;
-  chip: { label: string; tone: 'green' | 'amber' | 'gray' };
-  streetCount: number | null;
-  streetKm: number | null;
-  progress?: number | null;
-  onPress?: () => void;
-}) {
+const HERO_BUTTON = { minHeight: 74 };
+
+function HeroStat({ value, label }: { value: string | number; label: string }) {
+  return (
+    <View accessible accessibilityLabel={`${value} ${label}`} className="flex-1">
+      <Text className="font-m800 text-[26px] leading-[32px] text-white">{value}</Text>
+      <Text className="font-m600 text-[14px] leading-[18px] text-white/80" numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+function HeroTitle({ eyebrow, title, sub }: { eyebrow?: string; title: string; sub?: string | null }) {
+  return (
+    <View>
+      {eyebrow ? <Text className="mb-1 font-m700 text-[16px] text-accent">{eyebrow}</Text> : null}
+      <Text accessibilityRole="header" className="font-m800 text-[34px] leading-[41px] text-white" style={{ letterSpacing: -0.6 }} numberOfLines={2}>
+        {title}
+      </Text>
+      {sub ? (
+        <Text className="mt-1 font-m600 text-[17px] leading-[23px] text-white/80" numberOfLines={2}>
+          {sub}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function RouteFacts({ streetCount, streetKm }: { streetCount: number | null; streetKm: number | null }) {
   const hours = streetKm != null ? serviceHours(streetKm) : null;
   // 0 ko'cha / 0 km — xato emas, mahalla hali xaritalanmagan: nollar o'rniga izoh.
-  const hasRoute = (streetCount ?? 0) > 0 || (streetKm ?? 0) > 0;
+  if ((streetCount ?? 0) === 0 && (streetKm ?? 0) === 0) {
+    return (
+      <View className="mt-4 flex-row items-center">
+        <Ionicons name="map-outline" size={20} color="rgba(255,255,255,0.8)" />
+        <Text className="ml-2 flex-1 font-m600 text-[15px] leading-[21px] text-white/80">{t.noRouteYet}</Text>
+      </View>
+    );
+  }
+  return (
+    <View className="mt-4 flex-row gap-3">
+      <HeroStat value={streetCount ?? '—'} label={t.streetsUnit} />
+      <HeroStat value={streetKm != null ? fmtKm(streetKm) : '—'} label={t.kmRouteUnit} />
+      <HeroStat value={hours != null ? `~${hours}` : '—'} label={t.hoursEstUnit} />
+    </View>
+  );
+}
+
+function QuickTile({ icon, label, onPress, tone = 'green' }: { icon: IconName; label: string; onPress: () => void; tone?: 'green' | 'red' }) {
+  const red = tone === 'red';
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${name}, ${chip.label}`}
-      accessibilityHint={t.assignSub}
-      disabled={!onPress}
+      accessibilityLabel={label}
       onPress={onPress}
-      className="active:opacity-95"
+      className="min-h-[112px] flex-1 justify-between rounded-dmd border border-dline bg-white p-3.5 active:bg-[#F5F8F5]"
     >
-      <DCard className="p-[18px]">
-        <View className="flex-row items-start justify-between">
-          <View className="mr-3 flex-1">
-            <Text className="font-m800 text-[20px] leading-[25px] text-[#0E1A13]" style={{ letterSpacing: -0.3 }} numberOfLines={3}>
-              {name}
-            </Text>
-            {tuman ? (
-              <Text className="mt-[3px] font-m600 text-[13px] text-ink2" numberOfLines={1}>
-                {tuman}
-              </Text>
-            ) : null}
-          </View>
-          <Chip label={chip.label} tone={chip.tone} />
-        </View>
-        {hasRoute ? (
-          <View className="mt-4 flex-row gap-2.5">
-            <Metric value={streetCount ?? '—'} label={t.streetsUnit} />
-            <Metric value={streetKm != null ? fmtKm(streetKm) : '—'} label={t.kmRouteUnit} />
-            <Metric value={hours != null ? `~${hours}` : '—'} label={t.hoursEstUnit} />
-          </View>
-        ) : (
-          <View className="mt-4 flex-row items-center rounded-dmd bg-dbg px-3.5 py-3">
-            <Ionicons name="map-outline" size={18} color={drv.ink2} />
-            <Text className="ml-2.5 flex-1 font-m500 text-[13px] leading-[18px] text-ink2">{t.noRouteYet}</Text>
-          </View>
-        )}
-        {progress != null ? (
-          <View className="mt-3.5">
-            <View className="mb-1.5 flex-row items-center justify-between">
-              <Text className="font-m800 text-[15px] text-[#0E1A13]">{pctOf(progress)}%</Text>
-              <Text className="font-m700 text-[11.5px] text-ink2">{t.doneWord}</Text>
-            </View>
-            <ProgressBar value={progress} height={10} />
-          </View>
-        ) : null}
-      </DCard>
+      <View className="h-12 w-12 items-center justify-center rounded-dsm" style={{ backgroundColor: red ? drv.dangerSoft : drv.accentSoft }}>
+        <Ionicons name={icon} size={26} color={red ? drv.danger : drv.brand} />
+      </View>
+      <Text className="mt-2.5 font-m700 text-[16px] leading-[21px] text-[#0E1A13]" numberOfLines={2}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
 // ─── Bosh sahifa (smena) ─────────────────────────────────────────────────────
 
-function sessionKm(s: WorkSession, stops: ShiftStop[]): number | null {
-  const stop = stops.find((x) => x.mahallaServiceId === s.mahallaServiceId);
-  if (stop?.streetKm != null) return stop.streetKm;
-  const m = s.streets.reduce((sum, st) => sum + (st.lengthMeters || 0), 0);
-  return m > 0 ? m / 1000 : null;
-}
-
 function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
   const insets = useSafeAreaInsets();
-  const { clear, locked, profile } = useSelectedVehicle();
+  const { clear, locked } = useSelectedVehicle();
   const { user } = useAuth();
   const canEdit = !!user?.canDriveEdit;
   const plate = vehicle.plate;
@@ -371,91 +357,79 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
     void active.refetch();
   }, [refetch, active]);
 
-  const driverName = profile?.fullName || vehicle.haydovchi || t.driver;
   const allDone = totalCount > 0 && remainingCount === 0;
   const currentSid = session?.mahallaServiceId ?? nextStop?.mahallaServiceId ?? null;
 
-  let body: React.ReactNode;
+  let hero: React.ReactNode;
   if (isLoading && !data) {
-    body = (
-      <DCard className="items-center p-10">
-        <ActivityIndicator color={drv.brand} />
-      </DCard>
-    );
+    hero = <ActivityIndicator color={drv.accent} size="large" style={{ paddingVertical: 48 }} />;
   } else if (isError && !data) {
-    body = (
-      <DCard>
-        <StateView icon="warning-outline" tone="red" title={t.serverErrTitle} text={t.serverErrSub} action={t.retry} onAction={() => refetch()} />
-      </DCard>
+    hero = (
+      <>
+        <HeroTitle title={t.serverErrTitle} sub={t.serverErrSub} />
+        <View className="mt-5">
+          <DButton label={t.retry} variant="accent" size="xl" icon="refresh" style={HERO_BUTTON} onPress={() => refetch()} />
+        </View>
+      </>
     );
-  } else if (!session && totalCount === 0) {
+  } else if (session) {
+    const pct = pctOf(session.progress);
+    hero = (
+      <>
+        <HeroTitle eyebrow={t.statusActive} title={session.mahallaName} sub={session.tuman} />
+        <View className="mb-2 mt-4 flex-row items-end justify-between">
+          <Text className="font-m800 text-[34px] leading-[40px] text-white">{pct}%</Text>
+          <Text className="mb-1 font-m700 text-[16px] text-white/80">
+            {session.streetsDone} / {session.streetsTotal} {t.streetWord}
+          </Text>
+        </View>
+        <ProgressBar value={session.progress} height={12} />
+        <View className="mt-5">
+          <DButton label={t.continueWork} variant="accent" size="xl" icon="play" style={HERO_BUTTON} onPress={() => router.push('/driver/session')} />
+        </View>
+      </>
+    );
+  } else if (totalCount === 0) {
     const rest = data?.isServiceDay === false;
-    body = (
-      <DCard>
-        <StateView
-          icon={rest ? 'cafe-outline' : 'file-tray-outline'}
-          tone="gray"
-          title={rest ? t.restTitle : t.noTaskTitle}
-          text={rest ? t.restSub : t.noTaskSub}
-          action={rest ? t.seeRoute : t.retry}
-          onAction={rest ? () => router.push('/driver/schedule') : () => refetch()}
-        />
-      </DCard>
+    hero = (
+      <>
+        <HeroTitle title={rest ? t.restTitle : t.noTaskTitle} sub={rest ? t.restSub : t.noTaskSub} />
+        <View className="mt-5">
+          <DButton
+            label={rest ? t.seeRoute : t.retry}
+            variant="accent"
+            size="xl"
+            icon={rest ? 'calendar' : 'refresh'}
+            style={HERO_BUTTON}
+            onPress={rest ? () => router.push('/driver/schedule') : () => refetch()}
+          />
+        </View>
+      </>
+    );
+  } else if (allDone || !nextStop) {
+    hero = (
+      <>
+        <View className="mb-3 h-16 w-16 items-center justify-center rounded-full bg-accent">
+          <Ionicons name="checkmark" size={40} color={drv.dark} />
+        </View>
+        <HeroTitle title={t.allDoneTitle} sub={`${doneCount}/${totalCount} ${t.mahallasUnit} ${t.doneUnit}`} />
+      </>
     );
   } else {
-    body = (
+    hero = (
       <>
-        {session ? (
-          <AssignmentCard
-            name={session.mahallaName}
-            tuman={session.tuman}
-            chip={{ label: t.statusActive, tone: 'amber' }}
-            streetCount={session.streetsTotal}
-            streetKm={sessionKm(session, stops)}
-            progress={session.progress}
-            onPress={() => router.push('/driver/session')}
+        <HeroTitle eyebrow={t.todayTask} title={nextStop.mahallaName} sub={nextStop.tuman ?? vehicle.tuman} />
+        <RouteFacts streetCount={nextStop.streetCount ?? null} streetKm={nextStop.streetKm ?? null} />
+        <View className="mt-5">
+          <DButton
+            label={t.goToArea}
+            variant="accent"
+            size="xl"
+            icon="location"
+            style={HERO_BUTTON}
+            onPress={() => router.push({ pathname: '/driver/navigate', params: { sid: nextStop.mahallaServiceId } })}
           />
-        ) : allDone || !nextStop ? (
-          <DCard className="p-[18px]">
-            <View className="flex-row items-start justify-between">
-              <View className="mr-3 flex-1">
-                <Text className="font-m800 text-[20px] leading-[25px] text-[#0E1A13]" numberOfLines={2}>
-                  {t.allDoneTitle}
-                </Text>
-                <Text className="mt-[3px] font-m600 text-[13px] text-ink2">{t.allDoneSub}</Text>
-              </View>
-              <Chip label={t.statusDone} tone="green" />
-            </View>
-            <View className="mt-4 flex-row gap-2.5">
-              <Metric value={doneCount} label={t.mahallasUnit} accent />
-              <Metric value={`${doneCount}/${totalCount}`} label={t.doneUnit} />
-            </View>
-          </DCard>
-        ) : (
-          <AssignmentCard
-            name={nextStop.mahallaName}
-            tuman={nextStop.tuman ?? vehicle.tuman}
-            chip={{ label: t.statusReady, tone: 'green' }}
-            streetCount={nextStop.streetCount ?? null}
-            streetKm={nextStop.streetKm ?? null}
-            onPress={() => onOpen(nextStop)}
-          />
-        )}
-
-        {session ? (
-          <View className="mt-3">
-            <DButton label={t.continueWork} icon="play" size="xl" onPress={() => router.push('/driver/session')} />
-          </View>
-        ) : nextStop && !allDone ? (
-          <View className="mt-3">
-            <DButton
-              label={t.goToArea}
-              icon="location"
-              size="xl"
-              onPress={() => router.push({ pathname: '/driver/navigate', params: { sid: nextStop.mahallaServiceId } })}
-            />
-          </View>
-        ) : null}
+        </View>
       </>
     );
   }
@@ -463,87 +437,68 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
   return (
     <View className="flex-1 bg-dbg">
       <StatusBar style="light" />
-      <AppBar
-        right={
-          <View className="ml-3 max-w-[55%] flex-shrink items-end">
-            <Text className="font-m700 text-[14px] text-white" numberOfLines={1}>
-              {driverName}
-            </Text>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: insets.bottom > 0 ? 16 : 24 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={onRefresh} colors={[drv.brand]} tintColor={drv.brand} />}
+      >
+        <View className="bg-dark px-4 pb-6" style={{ paddingTop: insets.top + 12 }}>
+          <View className="mb-5 flex-row items-center justify-between">
+            <BrandLogo size="sm" />
             {locked ? (
-              <Text className="mt-0.5 font-m500 text-[12px] text-white/80" numberOfLines={1}>
-                {t.vehicleLine} {fmtPlate(plate)}
-              </Text>
+              <PlateBadge plate={plate} size="sm" />
             ) : (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t.changeVehicle}
                 onPress={() => void clear()}
-                className="-my-2.5 min-h-[44px] flex-row items-center pl-3 active:opacity-70"
+                className="min-h-[44px] flex-row items-center active:opacity-70"
               >
-                <Text className="font-m600 text-[12px] text-white/80" numberOfLines={1}>
-                  {t.vehicleLine} {fmtPlate(plate)}
-                </Text>
-                <Ionicons name="swap-horizontal" size={13} color="rgba(255,255,255,0.8)" style={{ marginLeft: 4 }} />
+                <PlateBadge plate={plate} size="sm" />
+                <Ionicons name="swap-horizontal" size={20} color={drv.white} style={{ marginLeft: 8 }} />
               </Pressable>
             )}
           </View>
-        }
-      >
-        <BrandLogo size="sm" />
-      </AppBar>
-
-      <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom > 0 ? 16 : 24 }}
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={onRefresh} colors={[drv.brand]} tintColor={drv.brand} />}
-      >
-        <QueueBanner stale={isError && !!data} />
-
-        <View className="mb-3 mt-0.5 flex-row items-center justify-between">
-          <Text accessibilityRole="header" className="mr-2 flex-shrink font-m700 text-[19px] text-[#0E1A13]" style={{ letterSpacing: -0.2 }}>
-            {t.todayTask}
-          </Text>
           {data ? (
-            <Text className="font-m700 text-[11.5px] text-ink2" numberOfLines={1}>
-              {shortDate(data.date)}, {WEEKDAY_FULL[data.weekDay] ?? ''}
+            <Text className="mb-1 font-m600 text-[15px] text-white/80" numberOfLines={1}>
+              {WEEKDAY_FULL[data.weekDay] ?? ''}, {shortDate(data.date)}
             </Text>
           ) : null}
+          {hero}
         </View>
+        <HazardBand />
 
-        {body}
+        <View className="px-4 pt-4">
+          <QueueBanner stale={isError && !!data} />
 
-        <View className="mt-3">
-          <ListItem
-            icon="calendar-outline"
-            title={t.weeklyRoute}
-            sub={t.weeklyRouteRowSub}
-            chevron
-            onPress={() => router.push('/driver/schedule')}
-          />
+          <View className="flex-row gap-2.5">
+            <QuickTile icon="calendar-outline" label={t.weeklyRoute} onPress={() => router.push('/driver/schedule')} />
+            {canEdit ? <QuickTile icon="warning-outline" tone="red" label={t.reportTitle} onPress={() => router.push('/driver/report')} /> : null}
+          </View>
+
+          {stops.length > 0 ? (
+            <>
+              <View className="mb-2.5 mt-6 flex-row items-center justify-between">
+                <Text accessibilityRole="header" className="font-m800 text-[19px] text-[#0E1A13]">{t.otherStopsHeading}</Text>
+                <Text className="font-m800 text-[17px] text-brand">
+                  {doneCount}/{totalCount}
+                </Text>
+              </View>
+              {stops.map((stop, i) => (
+                <StopRow
+                  key={stop.mahallaServiceId}
+                  stop={stop}
+                  index={i}
+                  pending={sending.has(stop.mahallaServiceId)}
+                  canEdit={canEdit}
+                  isCurrent={currentSid === stop.mahallaServiceId}
+                  onToggle={onToggle}
+                  onOpen={onOpen}
+                />
+              ))}
+            </>
+          ) : null}
         </View>
-
-        {stops.length > 0 ? (
-          <>
-            <View className="mb-2 mt-6 flex-row items-center justify-between">
-              <Text accessibilityRole="header" className="font-m700 text-[13px] text-ink2">{t.otherStopsHeading}</Text>
-              <Text className="font-m700 text-[12px] text-ink2">
-                {doneCount}/{totalCount}
-              </Text>
-            </View>
-            {stops.map((stop, i) => (
-              <StopRow
-                key={stop.mahallaServiceId}
-                stop={stop}
-                index={i}
-                pending={sending.has(stop.mahallaServiceId)}
-                canEdit={canEdit}
-                isCurrent={currentSid === stop.mahallaServiceId}
-                onToggle={onToggle}
-                onOpen={onOpen}
-              />
-            ))}
-          </>
-        ) : null}
       </ScrollView>
     </View>
   );

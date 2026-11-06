@@ -24,6 +24,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { drv, drvShadow } from '@/theme/tokens';
+import { fmtPlate } from '@/lib/format';
 import { t } from '@/lib/i18n';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
@@ -75,26 +76,25 @@ const BTN_BG: Record<BtnVariant, string> = {
   danger: 'bg-danger',
   outline: 'bg-white border-[1.5px] border-dline',
   ghost: 'bg-transparent',
-  warnOutline: 'bg-white border-[1.5px] border-[#F0D8A6]',
-  dangerOutline: 'bg-white border-[1.5px] border-[#F0C9C9]',
+  warnOutline: 'bg-warnSoft border-[1.5px] border-[#E9C48C]',
+  dangerOutline: 'bg-dangerSoft border-[1.5px] border-[#EDB7B3]',
 };
 const BTN_FG: Record<BtnVariant, string> = {
   primary: drv.white,
   dark: drv.white,
-  accent: '#0B2E17',
+  accent: drv.dark,
   danger: drv.white,
   outline: drv.ink,
   ghost: drv.ink2,
-  warnOutline: drv.warn,
-  dangerOutline: drv.danger,
+  warnOutline: drv.warnInk,
+  dangerOutline: drv.dangerInk,
 };
-const BTN_H: Record<BtnSize, number> = { xl: 62, lg: 54, md: 46 };
-const BTN_FS: Record<BtnSize, number> = { xl: 17, lg: 15.5, md: 14 };
+const BTN_H: Record<BtnSize, number> = { xl: 68, lg: 58, md: 50 };
+const BTN_FS: Record<BtnSize, number> = { xl: 20, lg: 17, md: 16 };
 
 const BTN_GLOW: Partial<Record<BtnVariant, object>> = {
-  primary: { shadowColor: drv.brand, shadowOpacity: 0.28, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 5 },
-  accent: { shadowColor: drv.accent, shadowOpacity: 0.35, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 5 },
-  danger: { shadowColor: drv.danger, shadowOpacity: 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 5 },
+  primary: { shadowColor: drv.dark, shadowOpacity: 0.22, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 4 },
+  danger: { shadowColor: drv.danger, shadowOpacity: 0.22, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 4 },
 };
 
 export function DButton({
@@ -148,10 +148,10 @@ export function DButton({
         <ActivityIndicator color={fg} />
       ) : (
         <>
-          {icon ? <Ionicons name={icon} size={20} color={fg} style={{ marginRight: 9 }} /> : null}
+          {icon ? <Ionicons name={icon} size={size === 'xl' ? 26 : 22} color={fg} style={{ marginRight: 10 }} /> : null}
           <Text
-            className={`flex-shrink text-center ${variant === 'ghost' ? 'font-m600' : 'font-m700'}`}
-            style={{ color: fg, fontSize: BTN_FS[size], letterSpacing: size === 'xl' ? 0.3 : 0 }}
+            className={`flex-shrink text-center ${variant === 'ghost' ? 'font-m600' : size === 'xl' ? 'font-m800' : 'font-m700'}`}
+            style={{ color: fg, fontSize: BTN_FS[size], letterSpacing: 0 }}
             numberOfLines={2}
           >
             {label}
@@ -194,11 +194,11 @@ export function AppBar({
             accessibilityLabel={t.back}
             onPress={onBack}
             hitSlop={8}
-            className={`mr-3 h-11 w-11 items-center justify-center rounded-xl active:opacity-70 ${
+            className={`mr-3 h-12 w-12 items-center justify-center rounded-dsm active:opacity-70 ${
               dark ? 'bg-white/15' : 'bg-dbg'
             }`}
           >
-            <Ionicons name="chevron-back" size={22} color={dark ? drv.white : drv.ink} />
+            <Ionicons name="chevron-back" size={26} color={dark ? drv.white : drv.ink} />
           </Pressable>
         ) : null}
         <View className="flex-1">
@@ -206,7 +206,7 @@ export function AppBar({
             <>
               {title ? (
                 <Text
-                  className={`font-m700 text-[17px] leading-[21px] ${dark ? 'text-white' : 'text-[#0E1A13]'}`}
+                  className={`font-m700 text-[19px] leading-[25px] ${dark ? 'text-white' : 'text-[#0E1A13]'}`}
                   numberOfLines={2}
                 >
                   {title}
@@ -214,7 +214,7 @@ export function AppBar({
               ) : null}
               {sub ? (
                 <Text
-                  className={`mt-0.5 font-m500 text-[12px] ${dark ? 'text-white/75' : 'text-ink2'}`}
+                  className={`mt-0.5 font-m500 text-[14px] ${dark ? 'text-white/75' : 'text-ink2'}`}
                   numberOfLines={1}
                 >
                   {sub}
@@ -225,6 +225,67 @@ export function AppBar({
         </View>
         {right}
       </View>
+    </View>
+  );
+}
+
+// ─── Davlat raqami va xavfsizlik chizig'i ────────────────────────────────────
+
+/** Haqiqiy O'zbekiston raqam plitasi: hudud | raqam | bayroq. Haydovchi mashinasini
+ *  matndan emas, tanish plitadan bir qarashda taniydi. */
+export function PlateBadge({ plate, size = 'md' }: { plate: string; size?: 'sm' | 'md' | 'lg' }) {
+  const text = fmtPlate(plate);
+  const cut = text.indexOf(' ');
+  const region = cut > 0 ? text.slice(0, cut) : '';
+  const rest = cut > 0 ? text.slice(cut + 1) : text;
+  const small = size === 'sm';
+  const fontSize = size === 'lg' ? 25 : size === 'md' ? 19 : 15;
+  const pad = small ? 6 : 9;
+  const edge = small ? 1.5 : 2;
+  const stripe = small ? 2.5 : 3;
+  const type = { color: drv.ink, fontSize, lineHeight: fontSize + 6 };
+  return (
+    <View
+      accessible
+      accessibilityLabel={text}
+      className="flex-row items-stretch self-start overflow-hidden bg-white"
+      style={{ borderRadius: small ? 6 : 8, borderWidth: edge, borderColor: drv.ink }}
+    >
+      {region ? (
+        <View className="justify-center" style={{ paddingHorizontal: pad, borderRightWidth: edge, borderRightColor: drv.ink }}>
+          <Text className="font-m800" style={type}>{region}</Text>
+        </View>
+      ) : null}
+      <View className="justify-center" style={{ paddingHorizontal: pad, paddingVertical: small ? 1 : 3 }}>
+        <Text className="font-m800" style={type} numberOfLines={1}>{rest}</Text>
+      </View>
+      <View className="items-center justify-center pr-1.5">
+        <View style={{ width: small ? 11 : 15, overflow: 'hidden', borderRadius: 1 }}>
+          <View style={{ height: stripe, backgroundColor: '#1EB5E6' }} />
+          <View style={{ height: stripe, backgroundColor: '#FFFFFF' }} />
+          <View style={{ height: stripe, backgroundColor: '#1EB53A' }} />
+        </View>
+        <Text className="font-m800" style={{ color: drv.ink, fontSize: small ? 8 : 9, lineHeight: small ? 10 : 12 }}>UZ</Text>
+      </View>
+    </View>
+  );
+}
+
+/** Chiqindi mashinasi orqasidagi ogohlantirish chiziqlari — ilovaning belgisi. */
+export function HazardBand({ height = 10 }: { height?: number }) {
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      className="flex-row overflow-hidden"
+      style={{ height, backgroundColor: drv.dark }}
+    >
+      {Array.from({ length: 44 }, (_, i) => (
+        <View
+          key={i}
+          style={{ width: 16, height: height + 2, marginTop: -1, marginRight: 16, backgroundColor: drv.accent, transform: [{ skewX: '-38deg' }] }}
+        />
+      ))}
     </View>
   );
 }
@@ -264,7 +325,7 @@ export function Chip({ label, tone = 'green', small }: { label: string; tone?: C
       style={{ backgroundColor: c.bg }}
     >
       <View className="mr-1.5 h-[7px] w-[7px] rounded-full" style={{ backgroundColor: c.dot }} />
-      <Text className="font-m700" style={{ color: c.fg, fontSize: small ? 11 : 12.5 }} numberOfLines={1}>
+      <Text className="font-m700" style={{ color: c.fg, fontSize: small ? 13 : 14.5 }} numberOfLines={1}>
         {label}
       </Text>
     </View>
@@ -297,15 +358,15 @@ export function Metric({
         style={{
           color: accent ? drv.brand : drv.ink,
           letterSpacing: -0.3,
-          fontSize: compact ? 15.5 : 20,
-          lineHeight: compact ? 19 : 24,
+          fontSize: compact ? 19 : 26,
+          lineHeight: compact ? 24 : 31,
         }}
         numberOfLines={2}
       >
         {value}
       </Text>
       <Text
-        className={`mt-0.5 font-m600 text-[11.5px] leading-[14px] text-ink2 ${center ? 'text-center' : ''}`}
+        className={`mt-0.5 font-m600 text-[14px] leading-[18px] text-ink2 ${center ? 'text-center' : ''}`}
         numberOfLines={2}
       >
         {label}
@@ -353,7 +414,7 @@ export function ProgressBar({ value, height = 12 }: { value: number; height?: nu
 // ─── Section heading ─────────────────────────────────────────────────────────
 
 export function Eyebrow({ children }: { children: string }) {
-  return <Text className="mb-2 font-m700 text-[12px] text-ink2">{children}</Text>;
+  return <Text className="mb-2.5 font-m700 text-[15px] text-ink2">{children}</Text>;
 }
 
 // ─── Form field ──────────────────────────────────────────────────────────────
@@ -373,21 +434,30 @@ export function DField({
   prefix?: string;
   invalid?: boolean;
 } & TextInputProps) {
+  const [focused, setFocused] = useState(false);
   return (
     <View>
-      <Text className="mb-1.5 font-m700 text-[12px] text-ink2">{label}</Text>
+      <Text className="mb-1.5 font-m700 text-[14px] text-ink2">{label}</Text>
       <View
-        className={`h-[54px] flex-row items-center rounded-dmd border-[1.5px] bg-white px-3.5 ${
-          invalid ? 'border-danger' : 'border-dline'
+        className={`h-[60px] flex-row items-center rounded-dmd border-[1.5px] bg-white px-4 ${
+          invalid ? 'border-danger' : focused ? 'border-brand' : 'border-dline'
         }`}
       >
-        <Ionicons name={icon} size={18} color={drv.brand} />
-        {prefix ? <Text className="ml-2.5 font-m600 text-[15px] text-ink">{prefix}</Text> : null}
+        <Ionicons name={icon} size={22} color={drv.brand} />
+        {prefix ? <Text className="ml-2.5 font-m700 text-[18px] text-[#0E1A13]">{prefix}</Text> : null}
         <TextInput
           accessibilityLabel={label}
           placeholderTextColor={drv.ink3}
-          className={`h-full flex-1 font-m600 text-[15px] text-[#0E1A13] ${prefix ? 'ml-1.5' : 'ml-2.5'}`}
+          className={`h-full flex-1 font-m600 text-[18px] text-[#0E1A13] outline-none ${prefix ? 'ml-1.5' : 'ml-2.5'}`}
           {...input}
+          onFocus={(e) => {
+            setFocused(true);
+            input.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            input.onBlur?.(e);
+          }}
         />
         {trailing}
       </View>
@@ -424,7 +494,7 @@ export function Banner({
       style={[{ backgroundColor: b.bg }, drvShadow.md]}
     >
       <Ionicons name={b.icon} size={18} color={b.fg} />
-      <Text className="ml-2.5 flex-1 font-m600 text-[13px]" style={{ color: b.fg }}>
+      <Text className="ml-2.5 flex-1 font-m600 text-[15px]" style={{ color: b.fg }}>
         {text}
       </Text>
       {action && onAction ? (
@@ -434,7 +504,7 @@ export function Banner({
           className="ml-2 rounded-pill px-3 py-1.5 active:opacity-70"
           style={{ backgroundColor: 'rgba(255,255,255,0.16)' }}
         >
-          <Text className="font-m700 text-[12px]" style={{ color: b.fg }}>
+          <Text className="font-m700 text-[14px]" style={{ color: b.fg }}>
             {action}
           </Text>
         </Pressable>
@@ -469,9 +539,9 @@ export function StateView({
       <View className="mb-4 h-[72px] w-[72px] items-center justify-center rounded-[22px]" style={{ backgroundColor: c.bg }}>
         <Ionicons name={icon} size={32} color={c.dot === drv.accent ? drv.brand : c.dot} />
       </View>
-      <Text className="text-center font-m800 text-[18px] text-[#0E1A13]">{title}</Text>
+      <Text className="text-center font-m800 text-[21px] text-[#0E1A13]">{title}</Text>
       {text ? (
-        <Text className="mt-2 text-center font-m500 text-[13.5px] leading-5 text-ink2">{text}</Text>
+        <Text className="mt-2 text-center font-m500 text-[15px] leading-[23px] text-ink2">{text}</Text>
       ) : null}
       {action && onAction ? (
         <View className="mt-6 w-full">
@@ -537,7 +607,7 @@ export function Sheet({
                 <Ionicons name={icon} size={30} color={c.dot === drv.accent ? drv.brand : c.dot} />
               </View>
             ) : null}
-            <Text accessibilityRole="header" className="text-center font-m800 text-[21px] leading-[26px] text-[#0E1A13]">
+            <Text accessibilityRole="header" className="text-center font-m800 text-[24px] leading-[30px] text-[#0E1A13]">
               {title}
             </Text>
             {children}
@@ -553,8 +623,8 @@ export function Sheet({
 export function SumRow({ k, v, accent, last }: { k: string; v: string; accent?: boolean; last?: boolean }) {
   return (
     <View className={`flex-row items-center justify-between py-3.5 ${last ? '' : 'border-b border-dline'}`}>
-      <Text className="font-m600 text-[14.5px] text-ink2">{k}</Text>
-      <Text className="ml-3 flex-shrink text-right font-m700 text-[14.5px]" style={{ color: accent ? drv.brand : drv.ink }} numberOfLines={2}>
+      <Text className="font-m600 text-[16px] text-ink2">{k}</Text>
+      <Text className="ml-3 flex-shrink text-right font-m700 text-[16px]" style={{ color: accent ? drv.brand : drv.ink }} numberOfLines={2}>
         {v}
       </Text>
     </View>
@@ -571,7 +641,7 @@ const TAB_ICONS: Record<string, { off: IconName; on: IconName; label: string }> 
 
 /** Maketdagi .tabbar — Bosh sahifa / Tarix / Profil. Haqiqiy Tabs navigator
  *  holatidan ishlaydi (router.replace emas) — Android "orqaga" to'g'ri ishlaydi. */
-export function DriverTabBar({ state, navigation, insets }: BottomTabBarProps) {
+export function DriverTabBar({ state, emitter, navigateToTab, insets }: BottomTabBarProps) {
   return (
     <View
       accessibilityRole="tablist"
@@ -589,16 +659,18 @@ export function DriverTabBar({ state, navigation, insets }: BottomTabBarProps) {
             accessibilityState={{ selected: on }}
             accessibilityLabel={meta.label}
             onPress={() => {
-              const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+              const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
               if (!on && !event.defaultPrevented) {
                 Haptics.selectionAsync().catch(() => {});
-                navigation.navigate(route.name, route.params);
+                navigateToTab(route.key);
               }
             }}
-            className="min-h-[52px] flex-1 items-center justify-center px-1 active:opacity-70"
+            className="min-h-[60px] flex-1 items-center justify-center px-1 active:opacity-70"
           >
-            <Ionicons name={on ? meta.on : meta.off} size={22} color={on ? drv.brand : drv.ink3} />
-            <Text className="mt-[3px] font-m700 text-[11px]" style={{ color: on ? drv.brand : drv.ink3 }} numberOfLines={1}>
+            <View className="h-8 w-16 items-center justify-center rounded-pill" style={on ? { backgroundColor: drv.accentSoft } : undefined}>
+              <Ionicons name={on ? meta.on : meta.off} size={25} color={on ? drv.brand : drv.ink2} />
+            </View>
+            <Text className="mt-[3px] font-m700 text-[14px]" style={{ color: on ? drv.brand : drv.ink2 }} numberOfLines={1}>
               {meta.label}
             </Text>
           </Pressable>
@@ -635,21 +707,21 @@ export function ListItem({
   const c = CHIP[iconTone];
   const body = (
     <>
-      <View className="mr-[13px] h-11 w-11 items-center justify-center rounded-xl" style={{ backgroundColor: c.bg }}>
-        <Ionicons name={icon} size={20} color={iconTone === 'green' ? drv.brand : c.dot} />
+      <View className="mr-[13px] h-12 w-12 items-center justify-center rounded-dsm" style={{ backgroundColor: c.bg }}>
+        <Ionicons name={icon} size={24} color={iconTone === 'green' ? drv.brand : c.dot} />
       </View>
       <View className="flex-1">
-        <Text className="font-m700 text-[14.5px] leading-[19px] text-[#0E1A13]" numberOfLines={2}>
+        <Text className="font-m700 text-[16px] leading-[23px] text-[#0E1A13]" numberOfLines={2}>
           {title}
         </Text>
         {sub ? (
-          <Text className="mt-0.5 font-m500 text-[12.5px] leading-[17px] text-ink2" numberOfLines={2}>
+          <Text className="mt-0.5 font-m500 text-[14px] leading-[21px] text-ink2" numberOfLines={2}>
             {sub}
           </Text>
         ) : null}
       </View>
       {right}
-      {chevron ? <Ionicons name="chevron-forward" size={18} color={drv.ink3} style={{ marginLeft: 6 }} /> : null}
+      {chevron ? <Ionicons name="chevron-forward" size={22} color={drv.ink2} style={{ marginLeft: 6 }} /> : null}
     </>
   );
   const cls = flat
@@ -688,10 +760,10 @@ export function MapCard({
 }) {
   return (
     <View className="flex-shrink rounded-dmd px-[13px] py-2.5" style={[{ backgroundColor: 'rgba(255,255,255,0.96)' }, drvShadow.sm]}>
-      <Text className="font-m800 text-[11px]" style={{ color: eyebrowColor }} numberOfLines={1}>
+      <Text className="font-m800 text-[14px]" style={{ color: eyebrowColor }} numberOfLines={1}>
         {eyebrow}
       </Text>
-      <Text className="font-m800 text-[15px] leading-[19px] text-[#0E1A13]" numberOfLines={2}>
+      <Text className="font-m800 text-[17px] leading-[23px] text-[#0E1A13]" numberOfLines={2}>
         {title}
       </Text>
     </View>
@@ -708,7 +780,7 @@ export function GpsPill({ label, live = true }: { label: string; live?: boolean 
       style={drvShadow.sm}
     >
       <View className="mr-[7px] h-[7px] w-[7px] rounded-full" style={{ backgroundColor: live ? drv.accent : drv.ink3 }} />
-      <Text className="font-m700 text-[12px] text-white" numberOfLines={1}>
+      <Text className="font-m700 text-[14px] text-white" numberOfLines={1}>
         {label}
       </Text>
     </View>
@@ -742,7 +814,7 @@ export function BusyLine({ text }: { text: string }) {
   return (
     <View accessibilityLiveRegion="polite" className="flex-row items-center justify-center px-2 py-3">
       <ActivityIndicator size="small" color={drv.brand} />
-      <Text className="ml-[9px] flex-shrink font-m700 text-[14.5px] leading-[19px] text-[#0E1A13]" numberOfLines={2}>
+      <Text className="ml-[9px] flex-shrink font-m700 text-[16px] leading-[23px] text-[#0E1A13]" numberOfLines={2}>
         {text}
       </Text>
     </View>
@@ -787,7 +859,7 @@ export function SuccessHero({ title, sub }: { title: string; sub: string }) {
       <Text accessibilityRole="header" className="mt-[18px] text-center font-m800 text-[24px] text-white">
         {title}
       </Text>
-      <Text className="mt-1.5 text-center font-m600 text-[14px] text-white/80">{sub}</Text>
+      <Text className="mt-1.5 text-center font-m600 text-[16px] text-white/80">{sub}</Text>
     </View>
   );
 }
@@ -826,7 +898,7 @@ export function useToast(bottom: number) {
       style={{ bottom, opacity: anim, transform: [{ translateY }] }}
     >
       <View className="rounded-dmd bg-dark px-[18px] py-3" style={drvShadow.md}>
-        <Text className="text-center font-m600 text-[13.5px] leading-[18px] text-white">{msg}</Text>
+        <Text className="text-center font-m600 text-[15px] leading-[22px] text-white">{msg}</Text>
       </View>
     </Animated.View>
   ) : null;

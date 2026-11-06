@@ -7,7 +7,7 @@ import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { driverKeys, fetchSchedule, type WeekDay } from '@/api/driver';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
-import { AppBar, Chip, DCard, Metric, StateView } from '@/components/drv';
+import { AppBar, Chip, DCard, StateView } from '@/components/drv';
 import { drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
 import { fmtPlate } from '@/lib/format';
@@ -39,8 +39,8 @@ function DriverScheduleScreen() {
   });
 
   const week = useMemo(() => data?.week ?? [], [data?.week]);
-  const maxCount = useMemo(() => Math.max(1, ...week.map((w) => w.count)), [week]);
-  const servicedDays = week.filter((w) => w.count > 0);
+  // Bugungi kun birinchi — haydovchi ro'yxatni aylantirmasdan ko'radi.
+  const servicedDays = week.filter((w) => w.count > 0).sort((a, b) => Number(b.day === today) - Number(a.day === today));
   const restDays = week.filter((w) => w.count === 0);
 
   if (!ready) {
@@ -80,50 +80,35 @@ function DriverScheduleScreen() {
         </View>
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
-          <View className="flex-row gap-2.5">
-            <Metric value={data.totalStops} label={t.scheduleTotalStops} />
-            <Metric value={`${servicedDays.length}/7`} label={t.scheduleActiveDays} accent />
+          {/* Hafta bir qarashda: kun va shu kundagi mahallalar soni */}
+          <View className="flex-row gap-1.5">
+            {week.map((w) => {
+              const isToday = w.day === today;
+              const active = w.count > 0;
+              const fg = isToday ? drv.white : active ? drv.ink : drv.ink2;
+              return (
+                <View
+                  key={w.day}
+                  accessible
+                  accessibilityLabel={`${DAY_FULL[w.day]}: ${w.count}`}
+                  className="flex-1 items-center rounded-dsm border py-2.5"
+                  style={{ backgroundColor: isToday ? drv.dark : active ? drv.white : 'transparent', borderColor: isToday ? drv.dark : drv.line }}
+                >
+                  <Text className="font-m700 text-[13px]" style={{ color: fg }} numberOfLines={1}>
+                    {DAY_SHORT[w.day]}
+                  </Text>
+                  <Text className="mt-0.5 font-m800 text-[21px] leading-[26px]" style={{ color: isToday ? drv.accent : fg }}>
+                    {active ? w.count : '–'}
+                  </Text>
+                </View>
+              );
+            })}
           </View>
-
-          {/* Hafta ko'rinishi — kun bo'yicha to'xtashlar */}
-          <DCard className="mt-3 p-4">
-            <Text className="mb-3 font-m700 text-[12px] text-ink2">{t.scheduleWeekOverview}</Text>
-            <View className="flex-row justify-between">
-              {week.map((w) => {
-                const isToday = w.day === today;
-                const active = w.count > 0;
-                const ratio = active ? Math.max(0.16, w.count / maxCount) : 0;
-                return (
-                  <View key={w.day} className="flex-1 items-center" accessibilityLabel={`${DAY_FULL[w.day]}: ${w.count}`}>
-                    <Text className="mb-2 font-m800 text-[12px]" style={{ color: active ? drv.ink : drv.line }}>
-                      {active ? w.count : '·'}
-                    </Text>
-                    <View
-                      className="w-4 justify-end overflow-hidden rounded-full border border-dline"
-                      style={{ height: 60, backgroundColor: drv.bg }}
-                    >
-                      {active ? (
-                        <View
-                          className="w-full rounded-full"
-                          style={{ height: `${Math.round(ratio * 100)}%`, backgroundColor: isToday ? drv.brand : drv.accent }}
-                        />
-                      ) : null}
-                    </View>
-                    <View className="mt-2 rounded-pill px-2 py-0.5" style={isToday ? { backgroundColor: drv.brand } : undefined}>
-                      <Text className="font-m700 text-[10.5px]" style={{ color: isToday ? drv.white : active ? drv.ink2 : drv.ink3 }}>
-                        {DAY_SHORT[w.day]}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          </DCard>
 
           {servicedDays.length > 0 ? (
             <View className="mb-2.5 mt-6 flex-row items-center">
-              <Ionicons name="map-outline" size={14} color={drv.ink3} />
-              <Text className="ml-1.5 font-m600 text-[12px] text-ink2">{t.tapForRoute}</Text>
+              <Ionicons name="map-outline" size={18} color={drv.ink2} />
+              <Text className="ml-1.5 font-m600 text-[14px] text-ink2">{t.tapForRoute}</Text>
             </View>
           ) : null}
 
@@ -140,10 +125,10 @@ function DriverScheduleScreen() {
                   style={isToday ? { backgroundColor: drv.accentSoft } : undefined}
                 >
                   <View className="flex-row items-center">
-                    <Text className="font-m800 text-[15.5px]" style={{ color: isToday ? drv.brand : drv.ink }}>
+                    <Text className="font-m800 text-[17px]" style={{ color: isToday ? drv.brand : drv.ink }}>
                       {DAY_FULL[entry.day]}
                     </Text>
-                    <Text className="ml-2 font-m600 text-[12.5px] text-ink2">
+                    <Text className="ml-2 font-m600 text-[14px] text-ink2">
                       {entry.count} {t.stopsCount}
                     </Text>
                   </View>
@@ -165,24 +150,24 @@ function DriverScheduleScreen() {
                           params: { id: s.mahallaId, plate, name: s.mahallaName, ...(isToday ? { sid: s.mahallaServiceId } : {}) },
                         });
                       }}
-                      className={`min-h-[52px] flex-row items-center px-2 py-2.5 active:opacity-60 ${
+                      className={`min-h-[64px] flex-row items-center px-2 py-2.5 active:opacity-60 ${
                         i > 0 ? 'border-t border-dline' : ''
                       }`}
                     >
-                      <View className="mr-3 h-8 w-8 items-center justify-center rounded-lg bg-accentSoft">
-                        <Text className="font-m800 text-[12px] text-brand">{i + 1}</Text>
+                      <View className="mr-3 h-10 w-10 items-center justify-center rounded-dsm bg-accentSoft">
+                        <Text className="font-m800 text-[14px] text-brand">{i + 1}</Text>
                       </View>
                       <View className="flex-1 pr-2">
-                        <Text className="font-m700 text-[14px] leading-[18px] text-[#0E1A13]" numberOfLines={2}>
+                        <Text className="font-m700 text-[16px] leading-[22px] text-[#0E1A13]" numberOfLines={2}>
                           {s.mahallaName}
                         </Text>
                         {s.tuman ? (
-                          <Text className="font-m500 text-[11.5px] text-ink2" numberOfLines={1}>
+                          <Text className="font-m500 text-[14px] text-ink2" numberOfLines={1}>
                             {s.tuman}
                           </Text>
                         ) : null}
                       </View>
-                      {s.mahallaId ? <Ionicons name="chevron-forward" size={18} color={drv.ink3} /> : null}
+                      {s.mahallaId ? <Ionicons name="chevron-forward" size={22} color={drv.ink2} /> : null}
                     </Pressable>
                   ))}
                 </View>
@@ -192,9 +177,9 @@ function DriverScheduleScreen() {
 
           {restDays.length > 0 ? (
             <View className="mt-1 flex-row items-center rounded-dmd border border-dline bg-white px-4 py-3.5">
-              <Ionicons name="moon-outline" size={16} color={drv.ink3} />
-              <Text className="ml-2 font-m700 text-[12px] text-ink2">{t.restDayInline}</Text>
-              <Text className="ml-2 flex-1 text-right font-m600 text-[13px] text-ink2">
+              <Ionicons name="moon-outline" size={20} color={drv.ink2} />
+              <Text className="ml-2 font-m700 text-[14px] text-ink2">{t.restDayInline}</Text>
+              <Text className="ml-2 flex-1 text-right font-m600 text-[15px] text-ink2">
                 {restDays.map((r) => DAY_SHORT[r.day]).join(' · ')}
               </Text>
             </View>

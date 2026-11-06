@@ -29,19 +29,19 @@ const HistoryRow = memo(function HistoryRow({
       onPress={() => onOpen(item)}
       className="mb-3 min-h-[76px] flex-row items-center rounded-dmd border border-dline bg-white p-4 active:bg-[#F5F8F5]"
     >
-      <View className="mr-[13px] h-11 w-11 items-center justify-center rounded-xl bg-accentSoft">
-        <Ionicons name="location-outline" size={20} color={drv.brand} />
+      <View className="mr-[13px] h-12 w-12 items-center justify-center rounded-dsm bg-accentSoft">
+        <Ionicons name="location-outline" size={24} color={drv.brand} />
       </View>
       <View className="mr-2 flex-1">
-        <Text className="font-m700 text-[14.5px] leading-[19px] text-[#0E1A13]" numberOfLines={2}>
+        <Text className="font-m700 text-[16px] leading-[23px] text-[#0E1A13]" numberOfLines={2}>
           {item.mahallaName}
         </Text>
-        <Text className="mt-0.5 font-m500 text-[12.5px] text-ink2" numberOfLines={1}>
+        <Text className="mt-0.5 font-m500 text-[14px] text-ink2" numberOfLines={1}>
           {date} · {item.streetsDone} / {item.streetsTotal}
         </Text>
       </View>
       <View className="items-end">
-        <Text className="font-m800 text-[15px]" style={{ color: active ? drv.warn : drv.brand }}>
+        <Text className="font-m800 text-[17px]" style={{ color: active ? drv.warnInk : drv.brand }}>
           {pct}%
         </Text>
         <View className="mt-[5px]">
@@ -72,9 +72,8 @@ export default function DriverHistory() {
 
   return (
     <View className="flex-1 bg-dbg">
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
       <AppBar
-        tone="plain"
         title={t.historyTitle}
         sub={vehicle ? `${t.vehicleLine} ${fmtPlate(vehicle.plate)}` : undefined}
         right={
@@ -82,9 +81,9 @@ export default function DriverHistory() {
             accessibilityRole="button"
             accessibilityLabel={t.weeklyRoute}
             onPress={() => router.push('/driver/schedule')}
-            className="ml-2 h-11 w-11 items-center justify-center rounded-xl bg-dbg active:opacity-70"
+            className="ml-2 h-12 w-12 items-center justify-center rounded-dsm bg-white/15 active:opacity-70"
           >
-            <Ionicons name="calendar-outline" size={21} color={drv.brand} />
+            <Ionicons name="calendar-outline" size={24} color={drv.white} />
           </Pressable>
         }
       />

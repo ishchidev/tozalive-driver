@@ -28,18 +28,18 @@ function ModuleCard({
       className="mb-3 active:opacity-90"
     >
       <DCard className="min-h-[96px] flex-row items-center p-[18px]">
-        <View className="mr-4 h-14 w-14 items-center justify-center rounded-dmd bg-brand">
-          <Ionicons name={icon} size={26} color={drv.white} />
+        <View className="mr-4 h-16 w-16 items-center justify-center rounded-dmd bg-brand">
+          <Ionicons name={icon} size={32} color={drv.white} />
         </View>
         <View className="flex-1">
-          <Text className="font-m800 text-[18px] leading-[22px] text-[#0E1A13]" style={{ letterSpacing: -0.2 }}>
+          <Text className="font-m800 text-[21px] leading-[26px] text-[#0E1A13]" style={{ letterSpacing: -0.2 }}>
             {title}
           </Text>
-          <Text className="mt-1 font-m500 text-[13px] leading-[18px] text-ink2" numberOfLines={2}>
+          <Text className="mt-1 font-m500 text-[15px] leading-[22px] text-ink2" numberOfLines={2}>
             {subtitle}
           </Text>
         </View>
-        <Ionicons name="chevron-forward" size={20} color={drv.ink3} style={{ marginLeft: 8 }} />
+        <Ionicons name="chevron-forward" size={24} color={drv.ink2} style={{ marginLeft: 8 }} />
       </DCard>
     </Pressable>
   );
@@ -67,7 +67,7 @@ export default function Modules() {
       </AppBar>
 
       <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <Text className="font-m600 text-[13px] text-ink2">{t.welcome}</Text>
+        <Text className="font-m600 text-[15px] text-ink2">{t.welcome}</Text>
         <Text accessibilityRole="header" className="mb-4 mt-0.5 font-m800 text-[24px] text-[#0E1A13]" style={{ letterSpacing: -0.3 }}>
           {t.chooseModule}
         </Text>

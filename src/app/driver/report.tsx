@@ -73,18 +73,18 @@ function Option({ label, icon, selected, onPress }: { label: string; icon?: Icon
       accessibilityState={{ selected }}
       accessibilityLabel={label}
       onPress={onPress}
-      className={`mb-2.5 min-h-[54px] flex-row items-center rounded-dmd border-[1.5px] px-[15px] py-3 active:opacity-80 ${
+      className={`mb-2.5 min-h-[62px] flex-row items-center rounded-dmd border-[1.5px] px-4 py-3 active:opacity-80 ${
         selected ? 'border-brand bg-accentSoft' : 'border-dline bg-white'
       }`}
     >
       <View
-        className="h-[22px] w-[22px] items-center justify-center rounded-full border-2"
-        style={{ borderColor: selected ? drv.brand : '#CBD4CD' }}
+        className="h-7 w-7 items-center justify-center rounded-full border-2"
+        style={{ borderColor: selected ? drv.brand : drv.ink3 }}
       >
-        {selected ? <View className="h-[11px] w-[11px] rounded-full bg-brand" /> : null}
+        {selected ? <View className="h-3.5 w-3.5 rounded-full bg-brand" /> : null}
       </View>
-      {icon ? <Ionicons name={icon} size={18} color={selected ? drv.brand : drv.ink2} style={{ marginLeft: 12 }} /> : null}
-      <Text className="ml-3 flex-1 font-m600 text-[14.5px] text-[#0E1A13]">{label}</Text>
+      {icon ? <Ionicons name={icon} size={24} color={selected ? drv.brand : drv.ink2} style={{ marginLeft: 12 }} /> : null}
+      <Text className="ml-3 flex-1 font-m600 text-[16px] text-[#0E1A13]">{label}</Text>
     </Pressable>
   );
 }
@@ -186,7 +186,7 @@ function DriverReportInner() {
   if (!vehicle) {
     return (
       <View className="flex-1 bg-dbg">
-        <AppBar tone="plain" title={breakdown ? t.breakdownTitle : t.reportTitle} onBack={() => router.back()} />
+        <AppBar title={breakdown ? t.breakdownTitle : t.reportTitle} onBack={() => router.back()} />
         <View className="flex-1 justify-center p-4">
           <DCard>
             <StateView icon="car-outline" tone="amber" title={t.noVehicleTitle} text={t.noVehicleSub} />
@@ -225,14 +225,14 @@ function DriverReportInner() {
             <Text accessibilityRole="header" className="mt-4 text-center font-m800 text-[24px] text-[#0E1A13]" style={{ letterSpacing: -0.4 }}>
               {queued ? t.reportQueuedTitle : breakdown ? t.breakdownSentTitle : t.reportSentTitle}
             </Text>
-            <Text className="mt-1.5 text-center font-m600 text-[13.5px] text-ink2">
+            <Text className="mt-1.5 text-center font-m600 text-[15px] text-ink2">
               {queued ? t.reportQueuedSub : breakdown ? t.breakdownSentSub : t.reportSentSub}
             </Text>
           </View>
 
           <DCard className="mt-6 px-[18px] py-1">
             <View className="flex-row items-center justify-between border-b border-dline py-3.5">
-              <Text className="font-m600 text-[14.5px] text-ink2">{t.vehicleLine}</Text>
+              <Text className="font-m600 text-[16px] text-ink2">{t.vehicleLine}</Text>
               <Chip label={breakdown ? `${fmtPlate(plate)} · ${t.brokenWord}` : fmtPlate(plate)} tone={breakdown ? 'red' : 'gray'} />
             </View>
             <SumRow k={breakdown ? t.breakdownType : t.reportTypeRow} v={sent.label} />
@@ -240,7 +240,7 @@ function DriverReportInner() {
             {pct != null ? <SumRow k={t.doneProgressRow} v={`${pct}%`} accent /> : null}
             {session ? (
               <View className="flex-row items-center justify-between border-b border-dline py-3.5">
-                <Text className="font-m600 text-[14.5px] text-ink2">{t.reportStatusRow}</Text>
+                <Text className="font-m600 text-[16px] text-ink2">{t.reportStatusRow}</Text>
                 <Chip label={t.taskSaved} tone="green" />
               </View>
             ) : null}
@@ -251,8 +251,8 @@ function DriverReportInner() {
             <View className="mt-3 flex-row items-center rounded-dlg border border-[#CFDCF8] bg-infoSoft p-4">
               <ActivityIndicator color={drv.info} size="small" />
               <View className="ml-3 flex-1">
-                <Text className="font-m800 text-[14.5px] text-[#1F52C0]">{breakdown ? t.dispatcherWaiting : t.reportWaiting}</Text>
-                <Text className="mt-0.5 font-m600 text-[12px] text-[#3B62C0]">{session ? t.noRestartNeeded : t.reportWaitingHint}</Text>
+                <Text className="font-m800 text-[16px] text-[#1F52C0]">{breakdown ? t.dispatcherWaiting : t.reportWaiting}</Text>
+                <Text className="mt-0.5 font-m600 text-[14px] text-[#3B62C0]">{session ? t.noRestartNeeded : t.reportWaitingHint}</Text>
               </View>
             </View>
           ) : null}
@@ -275,9 +275,8 @@ function DriverReportInner() {
   // ── DRV-12: forma ────────────────────────────────────────────────────────
   return (
     <KeyboardAvoidingView className="flex-1 bg-dbg" behavior="padding">
-      <StatusBar style="dark" />
+      <StatusBar style="light" />
       <AppBar
-        tone="plain"
         title={breakdown ? t.breakdownTitle : t.reportTitle}
         sub={breakdown ? undefined : t.reportProblemSub}
         onBack={() => router.back()}
@@ -297,12 +296,12 @@ function DriverReportInner() {
         >
           <Ionicons name={breakdown ? 'warning-outline' : 'bus-outline'} size={22} color={breakdown ? drv.danger : drv.brand} />
           <View className="ml-2.5 flex-1">
-            <Text className="font-m800 text-[14.5px] leading-[19px] text-[#0E1A13]" numberOfLines={2}>
+            <Text className="font-m800 text-[16px] leading-[23px] text-[#0E1A13]" numberOfLines={2}>
               {t.vehicleLine} {fmtPlate(plate)}
               {context ? ` · ${context.mahallaName}` : ''}
             </Text>
             <Text
-              className={`mt-0.5 font-m700 text-[12px] ${breakdown ? 'text-[#B02A2A]' : 'text-ink2'}`}
+              className={`mt-0.5 font-m700 text-[14px] ${breakdown ? 'text-[#B02A2A]' : 'text-ink2'}`}
               numberOfLines={2}
             >
               {pct != null
@@ -355,13 +354,13 @@ function DriverReportInner() {
             maxLength={900}
             multiline
             textAlignVertical="top"
-            className="min-h-[72px] rounded-dmd border-[1.5px] border-dline bg-white px-3.5 py-3 font-m500 text-[14px] text-[#0E1A13]"
+            className="min-h-[72px] rounded-dmd border-[1.5px] border-dline bg-white px-3.5 py-3 font-m500 text-[16px] text-[#0E1A13]"
           />
         </View>
 
         <View className="mt-3 min-h-[56px] flex-row items-center rounded-dmd border-[1.5px] border-dline bg-white px-4">
           <Ionicons name="location-outline" size={19} color={drv.brand} />
-          <Text className="ml-2.5 flex-1 font-m600 text-[14px] text-[#0E1A13]">{t.attachLocation}</Text>
+          <Text className="ml-2.5 flex-1 font-m600 text-[16px] text-[#0E1A13]">{t.attachLocation}</Text>
           <Switch
             accessibilityLabel={t.attachLocation}
             value={attachLoc}
@@ -373,7 +372,7 @@ function DriverReportInner() {
 
         {!breakdown ? (
           <>
-            <Text accessibilityRole="header" className="mb-2.5 mt-7 font-m700 text-[13px] text-ink2">{t.recentReports}</Text>
+            <Text accessibilityRole="header" className="mb-2.5 mt-7 font-m700 text-[15px] text-ink2">{t.recentReports}</Text>
             {reports.isLoading ? (
               <ActivityIndicator color={drv.brand} />
             ) : reports.isError ? (
@@ -381,7 +380,7 @@ function DriverReportInner() {
                 <StateView icon="cloud-offline-outline" tone="red" title={t.loadFailed} action={t.retry} onAction={() => reports.refetch()} />
               </DCard>
             ) : (reports.data?.length ?? 0) === 0 ? (
-              <Text className="font-m500 text-[13px] text-ink2">{t.noReports}</Text>
+              <Text className="font-m500 text-[15px] text-ink2">{t.noReports}</Text>
             ) : (
               (reports.data ?? []).slice(0, 10).map((r) => {
                 const cat = CATEGORIES.find((c) => c.key === r.category);
@@ -392,10 +391,10 @@ function DriverReportInner() {
                       <Ionicons name={cat?.icon ?? 'alert-circle-outline'} size={19} color={drv.ink2} />
                     </View>
                     <View className="mr-2 flex-1">
-                      <Text className="font-m700 text-[14px] text-[#0E1A13]" numberOfLines={1}>
+                      <Text className="font-m700 text-[16px] text-[#0E1A13]" numberOfLines={1}>
                         {cat?.label ?? r.category}
                       </Text>
-                      <Text className="mt-0.5 font-m500 text-[12px] text-ink2" numberOfLines={2}>
+                      <Text className="mt-0.5 font-m500 text-[14px] text-ink2" numberOfLines={2}>
                         {[when(r.createdAt), r.mahallaName, r.note].filter(Boolean).join(' · ')}
                       </Text>
                     </View>
@@ -413,7 +412,7 @@ function DriverReportInner() {
         {error ? (
           <View accessibilityRole="alert" className="mb-2.5 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-2.5">
             <Ionicons name="alert-circle" size={17} color={drv.danger} />
-            <Text className="ml-2 flex-1 font-m600 text-[13px] text-[#B02A2A]">{error}</Text>
+            <Text className="ml-2 flex-1 font-m600 text-[15px] text-[#B02A2A]">{error}</Text>
           </View>
         ) : null}
         <DButton

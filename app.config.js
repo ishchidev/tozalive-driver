@@ -6,9 +6,8 @@
 // `expo prebuild`/EAS) uchun kuchga kiradi. Expo Go'da react-native-maps
 // Expo'ning o'z bundled kalitidan foydalanadi (bu yerdagi kalit e'tiborsiz
 // qoldiriladi) — shuning uchun Expo Go'da xarita baribir ishlaydi.
-const base = require('./app.json').expo;
 
-module.exports = () => {
+module.exports = ({ config: base }) => {
   const key = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY;
   return {
     ...base,

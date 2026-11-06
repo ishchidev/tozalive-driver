@@ -6,7 +6,7 @@ import { drv } from '@/theme/tokens';
 // Deep link (masalan /driver/session) to'g'ridan-to'g'ri ochilsa ham ostida
 // Tabs (Bosh sahifa) bo'ladi — "orqaga" bosh sahifaga qaytaradi.
 export const unstable_settings = {
-  initialRouteName: '(tabs)',
+  anchor: '(tabs)',
 };
 
 /**
