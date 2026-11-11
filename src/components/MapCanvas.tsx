@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Text, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { LatLng, LngLat, ServiceStreet } from '@/api/mapping';
@@ -52,6 +52,44 @@ interface Props {
   fitPadding?: { top: number; right: number; bottom: number; left: number };
   /** Google zoom tugmalari (default: bor). Ustida o'z tugmalari bo'lgan ekranlar o'chiradi. */
   zoomControl?: boolean;
+  // ── MAPPER tahrirlash (ixtiyoriy) ───────────────────────────────────────────
+  /** Berilsa saqlangan ko'chalar bosiladigan bo'ladi (ko'chani tanlash). */
+  onSavedPress?: (id: string) => void;
+  /** Tanlangan ko'cha — qalinroq, oq hoshiyali. */
+  selectedId?: string | null;
+  /**
+   * Chiziq tahrirlovchisi: cho'qqilarni surish, o'rtadagi nuqtani tortib yangi
+   * cho'qqi qo'shish, cho'qqini bosib o'chirish. `append` = xaritani bosish
+   * chiziq oxiriga nuqta qo'shadi (qo'lda chizish).
+   */
+  edit?: { path: LngLat[]; append: boolean } | null;
+  /** Tahrirlovchida chiziq o'zgardi — yangi [lng,lat] ro'yxati. */
+  onEditChange?: (path: LngLat[]) => void;
+  /** Berilsa (fitKey o'zgarganda) xarita faqat shu nuqtalarga yaqinlashadi. */
+  focus?: LngLat[] | null;
+}
+
+/** Ko'cha holati rangi: tasdiqlangan — yashil, rad — qizil, qoralama — kulrang,
+ *  ko'rib chiqilmoqda — sariq. */
+const STREET_COLOR: Record<string, string> = {
+  approved: colors.primary,
+  rejected: colors.record,
+  draft: '#9AA7A0',
+  submitted: colors.amber,
+};
+
+/** Ko'prik xabaridagi koordinatalarni tekshiradi (sahifa — ishonchsiz manba). */
+export function parseEditPath(data: unknown): LngLat[] | null {
+  if (!Array.isArray(data) || data.length > 100000) return null;
+  const out: LngLat[] = [];
+  for (const p of data) {
+    if (!Array.isArray(p) || p.length !== 2) return null;
+    const [lng, lat] = p;
+    if (typeof lng !== 'number' || typeof lat !== 'number' || !Number.isFinite(lng) || !Number.isFinite(lat)) return null;
+    if (Math.abs(lng) > 180 || Math.abs(lat) > 90) return null;
+    out.push([lng, lat]);
+  }
+  return out;
 }
 
 // Google Maps JS API key — reused from the web frontend (browser key). Because
@@ -90,8 +128,29 @@ function buildHtml(center: LatLng): string {
     var map, liveLine, liveCasing, liveHead, savedLines = [], zonePolys = [], first = true;
     var vehicleMarker, meMarker, meAccuracy;
     var streetMap = {}, targetMarker, routeLine, zoneShapes = [], lastFit = null, tappable = false;
+    // Tahrirlovchi: editLine (editable) va editCasing bitta MVCArray'ni bo'lishadi.
+    var editLine = null, editCasing = null, editListeners = [], lastEditJson = null, appendMode = false, savedTappable = false;
+    function round7(n){ return Math.round(n * 1e7) / 1e7; }
+    function editCoords(){ return editLine.getPath().getArray().map(function(p){ return [round7(p.lng()), round7(p.lat())]; }); }
+    function emitEdit(){ var c = editCoords(); lastEditJson = JSON.stringify(c); post('edit', c); }
+    function setEditPath(coords){
+      editListeners.forEach(function(l){ google.maps.event.removeListener(l); }); editListeners = [];
+      editLine.setPath((coords || []).map(function(c){ return { lat: c[1], lng: c[0] }; }).filter(ok));
+      var path = editLine.getPath();
+      editCasing.setPath(path);
+      ['insert_at', 'remove_at', 'set_at'].forEach(function(ev){
+        editListeners.push(google.maps.event.addListener(path, ev, emitEdit));
+      });
+    }
     var CENTER = { lat: ${center.latitude}, lng: ${center.longitude} };
-    function post(type, data){ try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: type, data: data })); } catch(e){} }
+    // Ko'prik: mobil — ReactNativeWebView; web — ota oynaga (iframe).
+    function post(type, data){
+      var msg = JSON.stringify({ type: type, data: data });
+      try {
+        if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(msg);
+        else if (window.parent && window.parent !== window) window.parent.postMessage({ __tozaMap: true, payload: msg }, '*');
+      } catch(e){}
+    }
     // Koordinata validatsiyasi — noto'g'ri nuqta (NaN / chegaradan tashqari /
     // (0,0) "null island") HECH QACHON chizilmaydi. Chizishda xatoga yo'l qo'ymaymiz.
     function ok(p){ return !!p && isFinite(p.lat) && isFinite(p.lng)
@@ -108,6 +167,8 @@ function buildHtml(center: LatLng): string {
         disableDefaultUI: true, gestureHandling: 'greedy', clickableIcons: false,
         zoomControl: true, keyboardShortcuts: false
       });
+      // Qo'lda chizish: xaritani bosish chiziq oxiriga nuqta qo'shadi.
+      map.addListener('click', function(e){ if (editLine && appendMode && e.latLng) editLine.getPath().push(e.latLng); });
       post('ready', null);
     }
 
@@ -140,13 +201,49 @@ function buildHtml(center: LatLng): string {
       });
       // saved streets
       clearSaved();
+      savedTappable = !!state.savedTappable;
       (state.saved || []).forEach(function(s){
         var path = clean(s.path);
         if (path.length < 2) return;
+        if (s.selected){
+          savedLines.push(new google.maps.Polyline({ path: path, map: map, clickable: false, zIndex: 6,
+            strokeColor: '#FFFFFF', strokeOpacity: 0.95, strokeWeight: 13 }));
+        }
         savedLines.push(new google.maps.Polyline({
-          path: path, map: map, strokeColor: s.color, strokeOpacity: 1, strokeWeight: 5
+          path: path, map: map, strokeColor: s.color, strokeOpacity: 1, clickable: false,
+          strokeWeight: s.selected ? 8 : 5, zIndex: s.selected ? 7 : 3
         }));
+        if (savedTappable && s.id){
+          // Keng, deyarli shaffof bosish zonasi — ingichka chiziqni barmoq bilan topish oson.
+          var hit = new google.maps.Polyline({ path: path, map: map, clickable: true, zIndex: 8,
+            strokeColor: '#000000', strokeOpacity: 0.01, strokeWeight: 30 });
+          (function(id){ hit.addListener('click', function(){ if (savedTappable && !appendMode) post('saved', id); }); })(s.id);
+          savedLines.push(hit);
+        }
       });
+
+      // Chiziq tahrirlovchisi (sariq; cho'qqilari suriladi, bosilsa o'chadi).
+      if (state.edit){
+        appendMode = !!state.edit.append;
+        if (!editLine){
+          editCasing = new google.maps.Polyline({ map: map, clickable: false, zIndex: 20,
+            strokeColor: '#0B1F14', strokeOpacity: 0.6, strokeWeight: 12 });
+          editLine = new google.maps.Polyline({ map: map, editable: true, zIndex: 21,
+            strokeColor: '#FFD400', strokeOpacity: 1, strokeWeight: 6 });
+          editLine.addListener('click', function(e){
+            if (e && e.vertex != null && editLine.getPath().getLength() > 2) editLine.getPath().removeAt(e.vertex);
+          });
+          lastEditJson = null;
+        }
+        var want = JSON.stringify(state.edit.path || []);
+        if (want !== lastEditJson){ setEditPath(state.edit.path || []); lastEditJson = want; }
+        map.setOptions({ draggableCursor: appendMode ? 'crosshair' : null });
+      } else if (editLine){
+        editListeners.forEach(function(l){ google.maps.event.removeListener(l); }); editListeners = [];
+        editLine.setMap(null); editCasing.setMap(null); editLine = null; editCasing = null;
+        lastEditJson = null; appendMode = false;
+        map.setOptions({ draggableCursor: null });
+      }
       // live track — a wide translucent casing under a solid line reads clearly
       // over satellite imagery (a subtle "glow").
       var live = clean(state.live || []);
@@ -274,6 +371,12 @@ function buildHtml(center: LatLng): string {
         lastFit = state.fitKey;
         var b = new google.maps.LatLngBounds();
         var any = false;
+        // focus — faqat tanlangan ko'cha / tahrirlanayotgan chiziqqa yaqinlashish.
+        if (state.focus && state.focus.length){
+          state.focus.forEach(function(c){ var p = { lat: c[1], lng: c[0] }; if (ok(p)){ b.extend(p); any = true; } });
+          if (any){ map.fitBounds(b, state.fitPad || 48); if (map.getZoom() > 19) map.setZoom(19); }
+          return;
+        }
         (state.boundary || []).forEach(function(ring){ clean(ring).forEach(function(p){ b.extend(p); any = true; }); });
         (state.saved || []).forEach(function(s){ clean(s.path).forEach(function(p){ b.extend(p); any = true; }); });
         (state.streets || []).forEach(function(s){ clean(s.path).forEach(function(p){ b.extend(p); any = true; }); });
@@ -316,8 +419,14 @@ export function MapCanvas({
   fitKey,
   fitPadding,
   zoomControl,
+  onSavedPress,
+  selectedId,
+  edit,
+  onEditChange,
+  focus,
 }: Props) {
   const webRef = useRef<WebViewHandle | null>(null);
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -332,7 +441,9 @@ export function MapCanvas({
     () => ({
       live: live.map((p) => ({ lat: p.latitude, lng: p.longitude })),
       saved: saved.map((s) => ({
-        color: s.status === 'approved' ? colors.primary : colors.amber,
+        id: s.id,
+        selected: !!selectedId && s.id === selectedId,
+        color: STREET_COLOR[s.status] ?? colors.amber,
         path: streetToPath(s).map((p) => ({ lat: p.latitude, lng: p.longitude })),
       })),
       boundary: (boundary ?? []).map((ring) =>
@@ -351,6 +462,9 @@ export function MapCanvas({
       fitKey: fitKey ?? '',
       fitPad: fitPadding ?? null,
       zoomControl: zoomControl !== false,
+      savedTappable: !!onSavedPress,
+      edit: edit ?? null,
+      focus: focus ?? null,
     }),
     [
       live,
@@ -370,44 +484,91 @@ export function MapCanvas({
       fitKey,
       fitPadding,
       zoomControl,
+      onSavedPress,
+      selectedId,
+      edit,
+      focus,
     ],
   );
 
   // Ko'cha bosilishi — eng so'nggi callback (WebView xabari eskirgan closure
   // ushlamasligi uchun ref orqali).
   const pressRef = useRef(onStreetPress);
+  const savedPressRef = useRef(onSavedPress);
+  const editRef = useRef(onEditChange);
   useEffect(() => {
     pressRef.current = onStreetPress;
-  }, [onStreetPress]);
+    savedPressRef.current = onSavedPress;
+    editRef.current = onEditChange;
+  }, [onStreetPress, onSavedPress, onEditChange]);
+
+  // So'nggi holat ref'da — sahifa qayta yuklansa (WebView jarayoni o'ldirilsa)
+  // yangi "ready" kelganda darhol qayta yuboriladi; aks holda `ready` allaqachon
+  // true bo'lgani uchun effekt ishlamay, xarita bo'sh qolardi.
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+  const applyState = useCallback((next: typeof state) => {
+    if (Platform.OS === 'web') {
+      const win = frameRef.current?.contentWindow as (Window & { __apply?: (s: unknown) => void }) | null | undefined;
+      win?.__apply?.(JSON.parse(JSON.stringify(next)));
+      return;
+    }
+    webRef.current?.injectJavaScript(`window.__apply(${JSON.stringify(next)}); true;`);
+  }, []);
 
   // Push state into the page whenever it changes (and once the map is ready).
   useEffect(() => {
-    if (!ready || !webRef.current) return;
-    webRef.current.injectJavaScript(
-      `window.__apply(${JSON.stringify(state)}); true;`,
-    );
-  }, [ready, state]);
+    if (!ready) return;
+    applyState(state);
+  }, [ready, state, applyState]);
 
-  const onMessage = (e: WebViewMessageEvent) => {
+  /** WebView jarayoni tizim tomonidan o'chirildi (fondan qaytish) — qayta yuklaymiz. */
+  const reloadMap = () => {
+    setReady(false);
+    setFailed(false);
+    (webRef.current as unknown as { reload?: () => void } | null)?.reload?.();
+  };
+
+  const onMessage = (e: WebViewMessageEvent) => handleBridge(e.nativeEvent.data);
+
+  // Web: xarita iframe ichida — xabarlar window 'message' orqali keladi
+  // (faqat o'z iframe'imizdan).
+  const handleRef = useRef<(raw: string) => void>(() => {});
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return undefined;
+    const listener = (e: MessageEvent) => {
+      if (!frameRef.current || e.source !== frameRef.current.contentWindow) return;
+      const d = e.data as { __tozaMap?: boolean; payload?: unknown } | null;
+      if (d && d.__tozaMap && typeof d.payload === 'string') handleRef.current(d.payload);
+    };
+    window.addEventListener('message', listener);
+    return () => window.removeEventListener('message', listener);
+  }, []);
+
+  function handleBridge(raw: string) {
     try {
-      const msg = JSON.parse(e.nativeEvent.data);
-      if (msg.type === 'ready') setReady(true);
+      const msg = JSON.parse(raw);
+      if (msg.type === 'ready') {
+        setReady(true);
+        setFailed(false);
+        applyState(stateRef.current);
+      }
       if (msg.type === 'error') setFailed(true);
       if (msg.type === 'street' && typeof msg.data === 'string') pressRef.current?.(msg.data);
+      if (msg.type === 'saved' && typeof msg.data === 'string') savedPressRef.current?.(msg.data);
+      if (msg.type === 'edit') {
+        const path = parseEditPath(msg.data);
+        if (path) editRef.current?.(path);
+      }
     } catch {
       /* ignore malformed bridge messages */
     }
-  };
-
-  if (Platform.OS === 'web') {
-    return (
-      <View className="flex-1 items-center justify-center bg-canvas">
-        <Text className="text-muted px-8 text-center">
-          Xarita faqat mobil qurilmada (Android/iOS) ishlaydi. Expo Go’da oching.
-        </Text>
-      </View>
-    );
   }
+  useEffect(() => {
+    handleRef.current = handleBridge;
+  });
 
   if (!MAPS_KEY) {
     return (
@@ -420,6 +581,26 @@ export function MapCanvas({
     );
   }
 
+  if (Platform.OS === 'web') {
+    // Web (brauzer): o'sha HTML sahifa iframe ichida, ko'prik — postMessage.
+    return (
+      <View className="flex-1 bg-canvas">
+        {React.createElement('iframe', {
+          ref: frameRef,
+          srcDoc: html,
+          title: 'map',
+          style: { border: 0, width: '100%', height: '100%', flex: 1 },
+        })}
+        {!ready && !failed && (
+          <View className="absolute inset-0 items-center justify-center bg-canvas" pointerEvents="none">
+            <ActivityIndicator color={colors.primary} />
+            <Text className="mt-2 text-[12px] text-muted">Xarita yuklanmoqda…</Text>
+          </View>
+        )}
+      </View>
+    );
+  }
+
   return (
     <View className="flex-1 bg-canvas">
       <MapWebView
@@ -427,6 +608,8 @@ export function MapCanvas({
         originWhitelist={['*']}
         source={{ html, baseUrl: MAPS_REFERRER }}
         onMessage={onMessage}
+        onContentProcessDidTerminate={reloadMap}
+        onRenderProcessGone={reloadMap}
         javaScriptEnabled
         domStorageEnabled
         geolocationEnabled

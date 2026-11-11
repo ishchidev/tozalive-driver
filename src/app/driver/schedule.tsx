@@ -11,6 +11,7 @@ import { AppBar, Chip, DCard, StateView } from '@/components/drv';
 import { drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
 import { fmtPlate } from '@/lib/format';
+import { serviceDate } from '@/lib/queue-store';
 
 const WEEK_DAYS: WeekDay[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const DAY_SHORT: Record<WeekDay, string> = {
@@ -20,10 +21,12 @@ const DAY_FULL: Record<WeekDay, string> = {
   mon: t.df_mon, tue: t.df_tue, wed: t.df_wed, thu: t.df_thu, fri: t.df_fri, sat: t.df_sat, sun: t.df_sun,
 };
 
+/** Toshkent (UTC+5, yozgi vaqt yo'q) bo'yicha bugungi hafta kuni. `Intl`
+ *  timeZone opsiyasiga tayanmaydi — ba'zi Android Hermes build'larida u
+ *  RangeError beradi yoki qurilma vaqt zonasiga qaytadi. */
 function todayWeekDay(): WeekDay {
-  const wd = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Tashkent', weekday: 'short' }).format(new Date());
-  const code = wd.slice(0, 3).toLowerCase();
-  return (WEEK_DAYS as string[]).includes(code) ? (code as WeekDay) : 'mon';
+  const sunFirst = new Date(`${serviceDate()}T00:00:00Z`).getUTCDay();
+  return WEEK_DAYS[(sunFirst + 6) % 7];
 }
 
 function DriverScheduleScreen() {
@@ -70,7 +73,7 @@ function DriverScheduleScreen() {
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator color={drv.brand} size="large" />
         </View>
-      ) : isError ? (
+      ) : isError && !data ? (
         <View className="flex-1 justify-center px-4">
           <StateView icon="cloud-offline-outline" tone="red" title={t.loadFailed} text={t.loadFailedHint} action={t.retry} onAction={() => refetch()} />
         </View>

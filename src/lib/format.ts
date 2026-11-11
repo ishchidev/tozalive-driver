@@ -24,6 +24,12 @@ export function pctOf(progress: number): number {
   return Math.max(0, Math.min(100, Math.floor(progress * 100)));
 }
 
+/** Foiz matni: ko'chasi xaritalanmagan mahallada (jami 0) "0%" emas, "—"
+ *  — haydovchi ishni yomon qilgandek ko'rinmasin. */
+export function pctText(progress: number, streetsTotal: number): string {
+  return streetsTotal > 0 ? `${pctOf(progress)}%` : '—';
+}
+
 /** 20520 → "5 soat 42 daq" (long=true → "5 soat 42 daqiqa"). */
 export function fmtWork(seconds: number, words: { h: string; m: string }): string {
   const s = Math.max(0, Math.floor(seconds || 0));
@@ -70,7 +76,8 @@ export function fmtVehicleType(turi: string | null | undefined): string {
  *  o'zgarishsiz (faqat bo'shliqlar normallashadi). */
 export function fmtPlate(plate: string | null | undefined): string {
   if (!plate) return '';
-  const raw = plate.replace(/[\s-]+/g, '').toUpperCase();
+  // Backend xom qiymatni ham qaytaradi ("75/786 LAA") — ajratgichlar olib tashlanadi.
+  const raw = plate.replace(/[\s/.-]+/g, '').toUpperCase();
   let m = raw.match(/^(\d{2})(\d{3})([A-Z]{3})$/);
   if (m) return `${m[1]} ${m[2]} ${m[3]}`;
   m = raw.match(/^(\d{2})([A-Z])(\d{3})([A-Z]{2})$/);

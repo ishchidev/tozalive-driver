@@ -17,6 +17,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import {
   driverKeys,
+  fetchReports,
   fetchVehicles,
   type DriverVehicle,
   type ShiftStop,
@@ -25,6 +26,7 @@ import { useSelectedVehicle } from '@/lib/selected-vehicle';
 import { useAuth } from '@/lib/auth';
 import { shortDate, useShift } from '@/lib/use-shift';
 import { useActiveSession } from '@/lib/use-session';
+import { usePullRefresh } from '@/lib/use-pull-refresh';
 import { serviceHours } from '@/lib/geo';
 import { fmtKm, fmtPlate, fmtVehicleType, pctOf } from '@/lib/format';
 import {
@@ -36,6 +38,7 @@ import {
   HazardBand,
   PlateBadge,
   ProgressBar,
+  Sheet,
   StateView,
   type IconName,
 } from '@/components/drv';
@@ -105,10 +108,12 @@ const VehicleRow = memo(function VehicleRow({
 function VehiclePicker() {
   const [search, setSearch] = useState('');
   const { select } = useSelectedVehicle();
-  const { data, isLoading, isError, refetch, isRefetching } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: driverKeys.vehicles(),
     queryFn: () => fetchVehicles(),
   });
+  // Spinner faqat qo'lda tortilganda (fondagi so'rovlarda kontent surilmasin).
+  const pull = usePullRefresh(refetch);
 
   const q = search.trim().toLowerCase();
   const filtered = useMemo(
@@ -152,8 +157,8 @@ function VehiclePicker() {
           renderItem={renderItem}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
-          refreshing={isRefetching}
-          onRefresh={refetch}
+          refreshing={pull.refreshing}
+          onRefresh={pull.onRefresh}
           initialNumToRender={12}
           windowSize={7}
           ListEmptyComponent={<StateView icon="car-outline" title={t.noVehicles} text={t.noVehiclesHint} />}
@@ -231,7 +236,7 @@ const StopRow = memo(function StopRow({
             {stop.mahallaName}
           </Text>
           <Text className="mt-0.5 font-m500 text-[14px] text-ink2" numberOfLines={1}>
-            {[stop.tuman, stop.streetCount != null ? `${stop.streetCount} ${t.streetsUnit}` : null]
+            {[stop.tuman, stop.streetCount ? `${stop.streetCount} ${t.streetsUnit}` : null]
               .filter(Boolean)
               .join(' · ') || '—'}
           </Text>
@@ -318,21 +323,50 @@ function RouteFacts({ streetCount, streetKm }: { streetCount: number | null; str
   );
 }
 
-function QuickTile({ icon, label, onPress, tone = 'green' }: { icon: IconName; label: string; onPress: () => void; tone?: 'green' | 'red' }) {
+function QuickTile({
+  icon,
+  label,
+  onPress,
+  tone = 'green',
+  badge = 0,
+  badgeLabel,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  tone?: 'green' | 'red';
+  /** Masalan dispetcherning o'qilmagan javoblari soni. */
+  badge?: number;
+  badgeLabel?: string;
+}) {
   const red = tone === 'red';
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={badge > 0 && badgeLabel ? `${label}. ${badge} ${badgeLabel}` : label}
       onPress={onPress}
-      className="min-h-[112px] flex-1 justify-between rounded-dmd border border-dline bg-white p-3.5 active:bg-[#F5F8F5]"
+      className={`min-h-[112px] flex-1 justify-between rounded-dmd border bg-white p-3.5 active:bg-[#F5F8F5] ${
+        badge > 0 ? 'border-[1.5px] border-danger' : 'border-dline'
+      }`}
     >
-      <View className="h-12 w-12 items-center justify-center rounded-dsm" style={{ backgroundColor: red ? drv.dangerSoft : drv.accentSoft }}>
-        <Ionicons name={icon} size={26} color={red ? drv.danger : drv.brand} />
+      <View className="flex-row items-start justify-between">
+        <View className="h-12 w-12 items-center justify-center rounded-dsm" style={{ backgroundColor: red ? drv.dangerSoft : drv.accentSoft }}>
+          <Ionicons name={icon} size={26} color={red ? drv.danger : drv.brand} />
+        </View>
+        {badge > 0 ? (
+          <View className="h-8 min-w-[32px] items-center justify-center rounded-full bg-danger px-2">
+            <Text className="font-m800 text-[16px] text-white">{badge}</Text>
+          </View>
+        ) : null}
       </View>
       <Text className="mt-2.5 font-m700 text-[16px] leading-[21px] text-[#0E1A13]" numberOfLines={2}>
         {label}
       </Text>
+      {badge > 0 && badgeLabel ? (
+        <Text className="mt-0.5 font-m700 text-[14px]" style={{ color: drv.danger }} numberOfLines={1}>
+          {badge} {badgeLabel}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -347,15 +381,29 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
   const plate = vehicle.plate;
   const shift = useShift(plate);
   const active = useActiveSession(plate);
-  const { data, isLoading, isError, refetch, isRefetching, stops, doneCount, totalCount, remainingCount, nextStop, sending, toggle } = shift;
+  const { data, isLoading, isError, refetch, stops, doneCount, totalCount, remainingCount, nextStop, sending, toggle } = shift;
   const session = active.session;
+  // Dispetcher javoblari — "Muammo haqida xabar" plitkasida qizil son.
+  const reports = useQuery({
+    queryKey: driverKeys.reports(plate),
+    queryFn: () => fetchReports(plate),
+    enabled: canEdit,
+    refetchInterval: 30000,
+  });
+  const unreadReplies = (reports.data ?? []).reduce((sum, r) => sum + (r.unreadCount ?? 0), 0);
 
-  const onToggle = useCallback((s: ShiftStop) => void toggle(s), [toggle]);
+  // Belgilash — bitta bosish; olib tashlash — tasdiq bilan (tasodifiy bosish
+  // bajarilgan mahallani "bajarilmagan"ga qaytarib yubormasin).
+  const [undoStop, setUndoStop] = useState<ShiftStop | null>(null);
+  const onToggle = useCallback((s: ShiftStop) => {
+    if (s.done) setUndoStop(s);
+    else void toggle(s, true);
+  }, [toggle]);
   const onOpen = useCallback((s: ShiftStop) => openStopDetails(s, plate), [plate]);
-  const onRefresh = useCallback(() => {
-    void refetch();
-    void active.refetch();
-  }, [refetch, active]);
+  const refreshAll = useCallback(() => Promise.all([refetch(), active.refetch()]), [refetch, active]);
+  // Spinner faqat qo'lda tortilganda: fondagi 60 s so'rovda iOS kontentni
+  // pastga surib, tepada bo'sh joy qoldirardi.
+  const pull = usePullRefresh(refreshAll);
 
   const allDone = totalCount > 0 && remainingCount === 0;
   const currentSid = session?.mahallaServiceId ?? nextStop?.mahallaServiceId ?? null;
@@ -437,10 +485,22 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
   return (
     <View className="flex-1 bg-dbg">
       <StatusBar style="light" />
+      {/* Tepadan tortilganda ochiladigan joy to'q yashil — sarlavha bilan bir
+          rang (oq yo'l-yo'l bo'shliq ko'rinmasin). */}
+      <View pointerEvents="none" className="absolute left-0 right-0 top-0 bg-dark" style={{ height: '50%' }} />
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom > 0 ? 16 : 24 }}
+        style={{ backgroundColor: 'transparent' }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom > 0 ? 16 : 24, backgroundColor: drv.bg }}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={onRefresh} colors={[drv.brand]} tintColor={drv.brand} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={pull.refreshing}
+            onRefresh={pull.onRefresh}
+            colors={[drv.brand]}
+            tintColor={drv.accent}
+            progressBackgroundColor={drv.white}
+          />
+        }
       >
         <View className="bg-dark px-4 pb-6" style={{ paddingTop: insets.top + 12 }}>
           <View className="mb-5 flex-row items-center justify-between">
@@ -473,7 +533,7 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
 
           <View className="flex-row gap-2.5">
             <QuickTile icon="calendar-outline" label={t.weeklyRoute} onPress={() => router.push('/driver/schedule')} />
-            {canEdit ? <QuickTile icon="warning-outline" tone="red" label={t.reportTitle} onPress={() => router.push('/driver/report')} /> : null}
+            {canEdit ? <QuickTile icon="warning-outline" tone="red" label={t.reportTitle} badge={unreadReplies} badgeLabel={t.chatNewOne} onPress={() => router.push('/driver/report')} /> : null}
           </View>
 
           {stops.length > 0 ? (
@@ -500,6 +560,30 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
           ) : null}
         </View>
       </ScrollView>
+
+      <Sheet open={!!undoStop} onClose={() => setUndoStop(null)} icon="arrow-undo" tone="amber" title={t.undoStopTitle}>
+        {undoStop ? (
+          <Text className="mt-2 text-center font-m700 text-[17px] text-[#0E1A13]" numberOfLines={2}>
+            {undoStop.mahallaName}
+          </Text>
+        ) : null}
+        <Text className="mt-1 text-center font-m600 text-[15px] leading-[21px] text-ink2">{t.undoStopSub}</Text>
+        <View className="pt-4">
+          <DButton
+            label={t.unmarkYes}
+            variant="warnOutline"
+            size="lg"
+            onPress={() => {
+              const target = undoStop;
+              setUndoStop(null);
+              if (target) void toggle(target, false);
+            }}
+          />
+          <View className="mt-1.5">
+            <DButton label={t.cancel} variant="ghost" size="md" haptic={false} onPress={() => setUndoStop(null)} />
+          </View>
+        </View>
+      </Sheet>
     </View>
   );
 }

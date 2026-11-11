@@ -50,8 +50,7 @@ export function QueueBanner({ stale, floating }: { stale?: boolean; floating?: b
   return (
     <Animated.View
       pointerEvents="box-none"
-      style={{ opacity: drop, transform: [{ translateY }] }}
-      className={floating ? '' : 'mb-3'}
+      style={{ opacity: drop, transform: [{ translateY }], marginBottom: floating ? 0 : 12 }}
     >
       <View>{content}</View>
     </Animated.View>

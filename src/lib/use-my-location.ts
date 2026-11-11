@@ -35,6 +35,9 @@ export function useMyLocation(enabled = true): { me: LatLng | null; denied: bool
     return () => {
       active = false;
       sub?.remove();
+      // Ekran fokusdan chiqsa eski nuqta saqlanmaydi: qaytganda "hududdasiz"
+      // eski joylashuv bilan noto'g'ri aniqlanmasin — yangi fix kutiladi.
+      setMe(null);
     };
   }, [enabled]);
 

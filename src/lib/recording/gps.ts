@@ -6,6 +6,9 @@ export const MAX_ACCURACY_M = 35; // fixes worse than this are dropped
 export const WEAK_ACCURACY_M = 20; // shown as "weak GPS" in the UI
 export const MIN_MOVE_M = 2.5; // below this (when slow) = stationary jitter → skip
 export const JITTER_SPEED_MS = 1.2; // treat as stationary below ~4.3 km/h
+/** Ikki fix orasidagi tezlik bundan katta bo'lsa (~144 km/h) — sakrash (ekran
+ *  qulfidan keyingi eski/noto'g'ri fix), ko'chaga chiziq sifatida yozilmaydi. */
+export const MAX_JUMP_SPEED_MS = 40;
 
 const R = 6371000; // Earth radius (m)
 
@@ -45,13 +48,13 @@ export interface RawFix {
 
 export type FilterResult =
   | { accept: true; movedMeters: number }
-  | { accept: false; reason: 'invalid' | 'poor-accuracy' | 'jitter' | 'duplicate' };
+  | { accept: false; reason: 'invalid' | 'poor-accuracy' | 'jitter' | 'duplicate' | 'jump' };
 
 /**
  * Decide whether to accept a raw fix given the last accepted point.
  * Pure — the caller applies the side effects (append, distance, queue).
  */
-export function evaluateFix(fix: RawFix, last: LatLng | null): FilterResult {
+export function evaluateFix(fix: RawFix, last: LatLng | null, lastTimestamp?: number): FilterResult {
   if (!isValidCoord(fix.lat, fix.lng)) return { accept: false, reason: 'invalid' };
   if (typeof fix.accuracy === 'number' && fix.accuracy > MAX_ACCURACY_M) {
     return { accept: false, reason: 'poor-accuracy' };
@@ -60,6 +63,10 @@ export function evaluateFix(fix: RawFix, last: LatLng | null): FilterResult {
 
   const moved = haversine(last, { latitude: fix.lat, longitude: fix.lng });
   if (moved < 0.5) return { accept: false, reason: 'duplicate' };
+  if (lastTimestamp != null) {
+    const dt = (fix.timestamp - lastTimestamp) / 1000;
+    if (dt > 0 && moved / dt > MAX_JUMP_SPEED_MS) return { accept: false, reason: 'jump' };
+  }
 
   const slow = typeof fix.speed === 'number' ? fix.speed < JITTER_SPEED_MS : true;
   if (slow && moved < MIN_MOVE_M) return { accept: false, reason: 'jitter' };

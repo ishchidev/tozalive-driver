@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
-  Switch,
   Text,
   TextInput,
   View,
@@ -13,8 +12,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Location from 'expo-location';
 import * as Haptics from 'expo-haptics';
+import { quickPosition } from '@/lib/quick-position';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   driverKeys,
@@ -41,29 +40,82 @@ import {
 } from '@/components/drv';
 import { drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
+import {
+  REPORT_CATEGORIES,
+  REPORT_STATUS,
+  REPORT_STATUS_ICON,
+  reportCategory,
+  reportWhen,
+} from '@/lib/report-meta';
+import { Toggle } from '@/components/toggle';
+import { useKeyboardHeight } from '@/lib/use-keyboard-height';
+import { randomUUID } from 'expo-crypto';
+import { serverMessage } from '@/api/session';
 
-const CATEGORIES: { key: ReportCategory; icon: IconName; label: string }[] = [
-  { key: 'vehicle_issue', icon: 'construct-outline', label: t.cat_vehicle_issue },
-  { key: 'road_blocked', icon: 'warning-outline', label: t.cat_road_blocked },
-  { key: 'bin_broken', icon: 'trash-outline', label: t.cat_bin_broken },
-  { key: 'access_denied', icon: 'lock-closed-outline', label: t.cat_access_denied },
-  { key: 'other', icon: 'ellipsis-horizontal', label: t.cat_other },
-];
+const CATEGORIES = REPORT_CATEGORIES;
 
 /** Maket DRV-12 nosozlik turlari — backend kategoriyasi `vehicle_issue`,
  *  tanlangan tur izoh boshiga yoziladi ("Shina: …"). */
 const BREAKDOWN_REASONS = [t.br_engine, t.br_tire, t.br_electric, t.br_hydraulic, t.br_other];
 
-const STATUS: Record<DriverReport['status'], { label: string; tone: 'red' | 'blue' | 'green' }> = {
-  open: { label: t.status_open, tone: 'red' },
-  seen: { label: t.status_seen, tone: 'blue' },
-  resolved: { label: t.status_resolved, tone: 'green' },
-};
+/** "Oxirgi xabarlar" — dispetcher javobi kelganini bilish uchun yangilanadi. */
+const REPORTS_POLL_MS = 15000;
 
-function when(iso: string): string {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/** Oxirgi xabar qatori: bosilsa — dispetcher bilan yozishma. Yangi javob
+ *  bo'lsa qizil belgi va "N yangi javob" yozuvi (keksa haydovchi uchun so'z bilan). */
+function RecentReport({ r }: { r: DriverReport }) {
+  const cat = reportCategory(r.category);
+  const st = REPORT_STATUS[r.status];
+  const unread = r.unreadCount ?? 0;
+  const count = r.messageCount ?? 0;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${cat?.label ?? r.category}. ${st.label}. ${unread > 0 ? `${unread} ${t.chatNewOne}. ` : ''}${t.chatOpen}`}
+      onPress={() => router.push({ pathname: '/driver/report-chat/[id]', params: { id: r.id } })}
+      className={`mb-2.5 rounded-dmd border bg-white px-4 py-3.5 active:bg-[#F5F8F5] ${
+        unread > 0 ? 'border-[1.5px] border-danger' : 'border-dline'
+      }`}
+    >
+      <View className="flex-row items-start">
+        <View
+          className="mr-3 h-11 w-11 items-center justify-center rounded-xl"
+          style={{ backgroundColor: REPORT_STATUS_ICON[r.status].bg }}
+        >
+          <Ionicons name={cat?.icon ?? 'alert-circle-outline'} size={21} color={REPORT_STATUS_ICON[r.status].fg} />
+        </View>
+        <View className="mr-2 flex-1 self-center">
+          <Text className="font-m700 text-[16px] text-[#0E1A13]" numberOfLines={1}>
+            {cat?.label ?? r.category}
+          </Text>
+          <Text className="mt-0.5 font-m500 text-[14px] text-ink2" numberOfLines={2}>
+            {[reportWhen(r.createdAt), r.mahallaName, r.note].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+        <Chip label={st.label} tone={st.tone} small />
+      </View>
+      <View className="mt-2.5 flex-row items-center border-t border-dline pt-2.5">
+        <Ionicons
+          name={unread > 0 ? 'chatbubble-ellipses' : 'chatbubbles-outline'}
+          size={20}
+          color={unread > 0 ? drv.danger : drv.brand}
+        />
+        <Text
+          className="ml-2 flex-1 font-m700 text-[15px]"
+          style={{ color: unread > 0 ? drv.danger : drv.brand }}
+          numberOfLines={1}
+        >
+          {unread > 0 ? `${unread} ${t.chatNewOne}` : count > 0 ? `${count} ${t.chatCount}` : t.chatWrite}
+        </Text>
+        {unread > 0 ? (
+          <View className="mr-1.5 h-7 min-w-[28px] items-center justify-center rounded-full bg-danger px-2">
+            <Text className="font-m800 text-[14px] text-white">{unread}</Text>
+          </View>
+        ) : null}
+        <Ionicons name="chevron-forward" size={20} color={drv.ink3} />
+      </View>
+    </Pressable>
+  );
 }
 
 function Option({ label, icon, selected, onPress }: { label: string; icon?: IconName; selected: boolean; onPress: () => void }) {
@@ -100,7 +152,8 @@ function DriverReportInner() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const breakdown = params.mode === 'breakdown';
   const { ready, vehicle } = useSelectedVehicle();
-  const { enqueue } = useOfflineQueue();
+  const { enqueueWithError } = useOfflineQueue();
+  const keyboard = useKeyboardHeight();
   const plate = vehicle?.plate ?? '';
   const shift = useShift(plate, { refetchInterval: 60000 });
   const { session } = useActiveSession(plate);
@@ -115,37 +168,43 @@ function DriverReportInner() {
   const [attachLoc, setAttachLoc] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<SentState | null>(null);
+  // Ikki marta bosish ikkita xabar yaratmasin: render kutilmasdan bloklanadi.
+  const sendingRef = useRef(false);
+  // Bir xil xabarni qayta yuborish (masalan "yuborilmadi"dan keyin) — o'sha
+  // so'rov identifikatori va koordinatalar bilan: server uni takrorlamaydi.
+  const attemptRef = useRef<{ key: string; id: string; lat?: number; lng?: number } | null>(null);
 
   const reports = useQuery({
     queryKey: driverKeys.reports(plate),
     queryFn: () => fetchReports(plate),
     enabled: !!plate && !breakdown,
+    refetchInterval: breakdown ? false : REPORTS_POLL_MS,
   });
 
   const send = useMutation({
-    mutationFn: async (): Promise<{ result: EnqueueResult; withLocation: boolean }> => {
+    mutationFn: async (): Promise<{ result: EnqueueResult; withLocation: boolean; reason?: string | null }> => {
       if (!plate || !category) return { result: 'failed', withLocation: false };
-      let lat: number | undefined;
-      let lng: number | undefined;
-      if (attachLoc) {
-        try {
-          const perm = await Location.requestForegroundPermissionsAsync();
-          if (perm.status === 'granted') {
-            const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-            lat = pos.coords.latitude;
-            lng = pos.coords.longitude;
-          }
-        } catch {
-          // location optional — send without it.
-        }
+      const text0 = note.trim();
+      const key = JSON.stringify([category, breakdown ? reason : null, text0, attachLoc]);
+      const prev = attemptRef.current?.key === key ? attemptRef.current : null;
+      let lat: number | undefined = prev?.lat;
+      let lng: number | undefined = prev?.lng;
+      if (attachLoc && !prev) {
+        // Ixtiyoriy: ko'pi bilan ~8 s kutiladi, topilmasa joylashuvsiz yuboriladi.
+        const pos = await quickPosition();
+        lat = pos?.lat;
+        lng = pos?.lng;
       }
       const text = note.trim();
       const fullNote = breakdown && reason ? (text ? `${reason}: ${text}` : reason) : text || undefined;
       // Offline navbat orqali: onlayn bo'lsa darhol, aks holda saqlanib keyin.
-      const result = await enqueue({
+      const clientRequestId = prev?.id ?? randomUUID();
+      attemptRef.current = { key, id: clientRequestId, lat, lng };
+      const out = await enqueueWithError({
         kind: 'report.create',
         plate,
         payload: {
+          clientRequestId,
           plate,
           category,
           note: fullNote ? fullNote.slice(0, 1000) : undefined,
@@ -157,13 +216,15 @@ function DriverReportInner() {
           lng,
         },
       });
-      return { result, withLocation: lat != null };
+      // Server rad etsa — uning sababi ko'rsatiladi ("yuborilmadi" o'zi yetarli emas).
+      return { result: out.result, withLocation: lat != null, reason: out.error ? serverMessage(out.error) : null };
     },
-    onSuccess: ({ result, withLocation }) => {
+    onSuccess: ({ result, withLocation, reason: why }) => {
       if (result === 'failed' || !category) {
-        setError(t.reportFailed);
+        setError(why ? `${t.reportFailed}: ${why}` : `${t.reportFailed}. ${t.reportFailedHint}`);
         return;
       }
+      attemptRef.current = null;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       const label = breakdown ? reason ?? t.cat_vehicle_issue : CATEGORIES.find((c) => c.key === category)?.label ?? category;
       setSent({ result, label, withLocation });
@@ -173,7 +234,7 @@ function DriverReportInner() {
       setError(null);
       if (!breakdown) void reports.refetch();
     },
-    onError: () => setError(t.reportFailed),
+    onError: () => setError(`${t.reportFailed}. ${t.reportFailedHint}`),
   });
 
   if (!ready) {
@@ -197,13 +258,14 @@ function DriverReportInner() {
   }
 
   const onSend = () => {
-    if (send.isPending) return;
+    if (send.isPending || sendingRef.current) return;
     if (breakdown ? !reason : !category) {
       setError(breakdown ? t.breakdownChoose : t.reportChooseType);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
       return;
     }
-    send.mutate();
+    sendingRef.current = true;
+    send.mutate(undefined, { onSettled: () => { sendingRef.current = false; } });
   };
 
   const pct = session ? pctOf(session.progress) : null;
@@ -358,21 +420,33 @@ function DriverReportInner() {
           />
         </View>
 
-        <View className="mt-3 min-h-[56px] flex-row items-center rounded-dmd border-[1.5px] border-dline bg-white px-4">
-          <Ionicons name="location-outline" size={19} color={drv.brand} />
-          <Text className="ml-2.5 flex-1 font-m600 text-[16px] text-[#0E1A13]">{t.attachLocation}</Text>
-          <Switch
-            accessibilityLabel={t.attachLocation}
-            value={attachLoc}
-            onValueChange={setAttachLoc}
-            trackColor={{ true: drv.brand, false: drv.line }}
-            thumbColor={drv.white}
-          />
-        </View>
+        {/* Butun qator bosiladi — kichik tugmani nishonlash shart emas. */}
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityLabel={t.attachLocation}
+          accessibilityState={{ checked: attachLoc }}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            setAttachLoc((v) => !v);
+          }}
+          className={`mt-3 min-h-[62px] flex-row items-center rounded-dmd border-[1.5px] px-4 py-3 active:opacity-80 ${
+            attachLoc ? 'border-brand bg-accentSoft' : 'border-dline bg-white'
+          }`}
+        >
+          <View className="h-9 w-9 items-center justify-center rounded-full bg-white">
+            <Ionicons name={attachLoc ? 'location' : 'location-outline'} size={20} color={attachLoc ? drv.brand : drv.ink2} />
+          </View>
+          <Text className="ml-3 mr-3 flex-1 font-m600 text-[16px] text-[#0E1A13]">{t.attachLocation}</Text>
+          <Toggle value={attachLoc} on={drv.brand} off="#C3CEC8" />
+        </Pressable>
 
         {!breakdown ? (
           <>
-            <Text accessibilityRole="header" className="mb-2.5 mt-7 font-m700 text-[15px] text-ink2">{t.recentReports}</Text>
+            <View className="mb-2.5 mt-7 flex-row items-center justify-between">
+              <Text accessibilityRole="header" className="font-m700 text-[15px] text-ink2">{t.recentReports}</Text>
+              {/* Ro'yxat faqat shu mashinaniki — raqami ko'rinib tursin. */}
+              <Text className="font-m800 text-[15px] text-[#0E1A13]">{fmtPlate(plate)}</Text>
+            </View>
             {reports.isLoading ? (
               <ActivityIndicator color={drv.brand} />
             ) : reports.isError ? (
@@ -382,33 +456,16 @@ function DriverReportInner() {
             ) : (reports.data?.length ?? 0) === 0 ? (
               <Text className="font-m500 text-[15px] text-ink2">{t.noReports}</Text>
             ) : (
-              (reports.data ?? []).slice(0, 10).map((r) => {
-                const cat = CATEGORIES.find((c) => c.key === r.category);
-                const st = STATUS[r.status];
-                return (
-                  <View key={r.id} className="mb-2.5 flex-row items-center rounded-dmd border border-dline bg-white px-4 py-3.5">
-                    <View className="mr-3 h-11 w-11 items-center justify-center rounded-xl bg-dbg">
-                      <Ionicons name={cat?.icon ?? 'alert-circle-outline'} size={19} color={drv.ink2} />
-                    </View>
-                    <View className="mr-2 flex-1">
-                      <Text className="font-m700 text-[16px] text-[#0E1A13]" numberOfLines={1}>
-                        {cat?.label ?? r.category}
-                      </Text>
-                      <Text className="mt-0.5 font-m500 text-[14px] text-ink2" numberOfLines={2}>
-                        {[when(r.createdAt), r.mahallaName, r.note].filter(Boolean).join(' · ')}
-                      </Text>
-                    </View>
-                    <Chip label={st.label} tone={st.tone} small />
-                  </View>
-                );
-              })
+              (reports.data ?? []).slice(0, 10).map((r) => <RecentReport key={r.id} r={r} />)
             )}
           </>
         ) : null}
       </ScrollView>
 
       {/* Amal paneli — bosh barmoq zonasi */}
-      <View className="border-t border-dline bg-white px-4 pt-3" style={{ paddingBottom: insets.bottom + 14 }}>
+      {/* Klaviatura ochiq bo'lsa pastki xavfsiz zona qo'shilmaydi (aks holda
+          tugma bilan klaviatura orasida bo'sh oq joy qolardi). */}
+      <View className="border-t border-dline bg-white px-4 pt-3" style={{ paddingBottom: keyboard > 0 ? 10 : insets.bottom + 14 }}>
         {error ? (
           <View accessibilityRole="alert" className="mb-2.5 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-2.5">
             <Ionicons name="alert-circle" size={17} color={drv.danger} />

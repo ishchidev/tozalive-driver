@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import React, {
   createContext,
   useCallback,
@@ -11,6 +12,7 @@ import React, {
 } from 'react';
 import type { GpsPointPayload, LatLng, LngLat } from '@/api/mapping';
 import { finishSession, pushPoints, startSession } from '@/api/mapping';
+import { httpStatus } from '@/api/session';
 import { evaluateFix, toPayload, WEAK_ACCURACY_M, type RawFix } from './gps';
 import { useAuth, userFromToken } from '../auth';
 import { getToken } from '../secure-token';
@@ -18,6 +20,16 @@ import { getToken } from '../secure-token';
 const JOURNAL_KEY = 'driver_active_session_v1';
 const BATCH_MAX = 200; // points per HTTP batch
 const FLUSH_EVERY_MS = 5000; // periodic sync cadence
+const KEEP_AWAKE_TAG = 'street-recording';
+const SETTLE_EVERY_MS = 15000; // qoralamani serverga yetkazish urinishlari oralig'i
+const SETTLE_MAX_TRIES = 40; // ~10 daqiqa; keyingi ilova ochilishida yana urinadi
+
+/** Server bu so'rovni hech qachon qabul qilmaydi (sessiya yopilgan va h.k.) —
+ *  qayta urinish befoyda. Tarmoq/401/5xx — keyinroq yana urinamiz. */
+function isPermanent(error: unknown): boolean {
+  const s = httpStatus(error);
+  return !!s && s !== 401 && s !== 408 && s !== 429 && s < 500;
+}
 
 export type RecordingStatus = 'idle' | 'recording' | 'finished';
 
@@ -29,6 +41,10 @@ interface Journal {
   points: GpsPointPayload[];
   syncedSeq: number;
   distanceMeters: number;
+  /** Yozish to'xtatilgan payt (davomiylik uchun; tiklangan qoralamada yo'q). */
+  endedAt?: number;
+  /** Server sessiyasi yopilgan (finish qabul qilingan). */
+  finished?: boolean;
 }
 
 export interface RecorderState {
@@ -71,7 +87,10 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
   const watcher = useRef<Location.LocationSubscription | null>(null);
   const flushTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const durationTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-  const flushing = useRef(false);
+  /** Hozir ketayotgan sinxronlash (stop() uni kutib, qolganini yuboradi). */
+  const flushing = useRef<Promise<void> | null>(null);
+  const settleTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const settling = useRef(false);
 
   const [status, setStatus] = useState<RecordingStatus>('idle');
   const [coordinates, setCoordinates] = useState<LatLng[]>([]);
@@ -98,13 +117,14 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
     setHasUnsynced(!!j && j.seq - 1 > j.syncedSeq);
   }, []);
 
-  const flush = useCallback(async () => {
+  const flush = useCallback(async (): Promise<void> => {
     const j = journal.current;
-    if (!j || flushing.current) return;
+    if (!j) return;
+    if (flushing.current) return flushing.current;
     const pending = j.points.filter((p) => p.seq > j.syncedSeq);
     if (pending.length === 0) return;
-    flushing.current = true;
     setSyncing(true);
+    const run = (async () => {
     try {
       for (let i = 0; i < pending.length; i += BATCH_MAX) {
         const chunk = pending.slice(i, i + BATCH_MAX);
@@ -116,10 +136,13 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
     } catch {
       setOnline(false); // treated as "offline" — points stay queued (idempotent)
     } finally {
-      flushing.current = false;
+      flushing.current = null;
       setSyncing(false);
       refreshUnsynced();
     }
+    })();
+    flushing.current = run;
+    return run;
   }, [persist, refreshUnsynced, ownerToken]);
 
   const onFix = useCallback(
@@ -134,14 +157,10 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
         heading: loc.coords.heading,
         timestamp: loc.timestamp ?? Date.now(),
       };
-      const last =
-        j.points.length > 0
-          ? {
-              latitude: j.points[j.points.length - 1].lat,
-              longitude: j.points[j.points.length - 1].lng,
-            }
-          : null;
-      const verdict = evaluateFix(raw, last);
+      const tail = j.points.length > 0 ? j.points[j.points.length - 1] : null;
+      const last = tail ? { latitude: tail.lat, longitude: tail.lng } : null;
+      const lastTs = tail ? Date.parse(tail.recordedAt) : NaN;
+      const verdict = evaluateFix(raw, last, Number.isFinite(lastTs) ? lastTs : undefined);
       // Always surface accuracy so the UI reflects signal quality.
       setLastAccuracy(typeof raw.accuracy === 'number' ? raw.accuracy : null);
       if (!verdict.accept) return;
@@ -162,6 +181,79 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
     [flush, persist, refreshUnsynced],
   );
 
+  /** Qolgan nuqtalarni yuborib, server sessiyasini yopadi. Ilova qulab
+   *  tiklangan qoralama yoki oflayn to'xtatilgan yozuv uchun ham ishlaydi.
+   *  `true` — tugadi (yoki server endi qabul qilmaydi), `false` — keyinroq. */
+  const syncAndFinish = useCallback(async (j: Journal): Promise<boolean> => {
+    if (j.finished) return true;
+    try {
+      const pending = j.points.filter((p) => p.seq > j.syncedSeq);
+      for (let i = 0; i < pending.length; i += BATCH_MAX) {
+        const chunk = pending.slice(i, i + BATCH_MAX);
+        try {
+          await pushPoints(j.sessionId, chunk, await ownerToken());
+        } catch (error) {
+          if (!isPermanent(error)) throw error;
+          // Server nuqtalarni qabul qilmaydi (sessiya allaqachon yopilgan).
+          j.syncedSeq = j.seq - 1;
+          break;
+        }
+        j.syncedSeq = chunk[chunk.length - 1].seq;
+      }
+      const tail = j.points[j.points.length - 1];
+      const end = j.endedAt ?? (tail ? Date.parse(tail.recordedAt) : NaN);
+      const seconds = Number.isFinite(end) ? Math.max(0, Math.floor((end - j.startedAt) / 1000)) : 0;
+      try {
+        await finishSession(j.sessionId, j.distanceMeters, seconds, await ownerToken());
+      } catch (error) {
+        if (!isPermanent(error)) throw error;
+      }
+      j.finished = true;
+      return true;
+    } catch {
+      return false;
+    }
+  }, [ownerToken]);
+
+  const stopSettleTimer = useCallback(() => {
+    if (settleTimer.current) clearInterval(settleTimer.current);
+    settleTimer.current = null;
+  }, []);
+
+  /** Joriy qoralamani serverga yetkazadi; bo'lmasa fonda qayta urinadi. */
+  const settleDraft = useCallback(async (): Promise<boolean> => {
+    const j = journal.current;
+    if (!j || j.finished) return true;
+    if (settling.current) return false;
+    settling.current = true;
+    try {
+      const ok = await syncAndFinish(j);
+      if (journal.current === j) {
+        await persist();
+        refreshUnsynced();
+        setOnline(ok);
+      }
+      return ok;
+    } finally {
+      settling.current = false;
+    }
+  }, [syncAndFinish, persist, refreshUnsynced]);
+
+  // Taymer eski closure'ni ushlab qolmasin (token/foydalanuvchi o'zgarishi).
+  const settleRef = useRef(settleDraft);
+  useEffect(() => { settleRef.current = settleDraft; }, [settleDraft]);
+
+  const scheduleSettle = useCallback(() => {
+    if (settleTimer.current) return;
+    let tries = 0;
+    settleTimer.current = setInterval(() => {
+      tries += 1;
+      void settleRef.current().then((ok) => {
+        if (ok || tries >= SETTLE_MAX_TRIES || !journal.current) stopSettleTimer();
+      });
+    }, SETTLE_EVERY_MS);
+  }, [stopSettleTimer]);
+
   const stopTimers = useCallback(() => {
     if (flushTimer.current) clearInterval(flushTimer.current);
     if (durationTimer.current) clearInterval(durationTimer.current);
@@ -171,9 +263,17 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
 
   const start = useCallback(
     async (mahallaId: string) => {
+      // Tugallanmagan chizish (yoki tiklangan qoralama) bor — ustidan yozilsa
+      // nuqtalari yo'qoladi va eski GPS kuzatuvchisi to'xtamay qoladi.
+      if (journal.current) {
+        return { ok: false, error: 'Avvalgi chizish tugallanmagan — avval uni saqlang yoki bekor qiling.' };
+      }
       const perm = await Location.requestForegroundPermissionsAsync();
       if (perm.status !== 'granted') {
         return { ok: false, error: 'GPS ruxsati berilmadi' };
+      }
+      if (!(await Location.hasServicesEnabledAsync().catch(() => true))) {
+        return { ok: false, error: 'Telefonda joylashuv (GPS) o‘chiq — yoqib, qayta urinib ko‘ring.' };
       }
       let session;
       try {
@@ -200,14 +300,25 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
       setPointCount(0);
       setHasUnsynced(false);
 
-      const subscription = await Location.watchPositionAsync(
-        {
-          accuracy: Location.Accuracy.BestForNavigation,
-          distanceInterval: 2,
-          timeInterval: 1000,
-        },
-        onFix,
-      );
+      let subscription: Location.LocationSubscription;
+      try {
+        subscription = await Location.watchPositionAsync(
+          {
+            accuracy: Location.Accuracy.BestForNavigation,
+            distanceInterval: 2,
+            timeInterval: 1000,
+          },
+          onFix,
+        );
+      } catch {
+        // GPS kuzatuvi boshlanmadi — "yozilmoqda, 0 nuqta" holatida qolib ketmasin.
+        journal.current = null;
+        setSessionInfo(null);
+        await AsyncStorage.removeItem(storageKey).catch(() => {});
+        setStatus('idle');
+        finishSession(session.id, 0, 0, await ownerToken()).catch(() => {});
+        return { ok: false, error: 'GPS ishga tushmadi — joylashuvni yoqib, qayta urinib ko‘ring.' };
+      }
 
       if (!active.current) { subscription.remove(); return { ok: false, error: 'Session changed' }; }
       watcher.current = subscription;
@@ -219,7 +330,7 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
       flushTimer.current = setInterval(() => void flush(), FLUSH_EVERY_MS);
       return { ok: true };
     },
-    [flush, onFix, persist, ownerToken],
+    [flush, onFix, persist, ownerToken, storageKey],
   );
 
   const stop = useCallback(async () => {
@@ -230,15 +341,15 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
     stopTimers();
     const j = journal.current;
     if (j) {
+      j.endedAt = Date.now();
+      await persist();
+      // Ketayotgan sinxronlashni kutamiz, keyin qolgan nuqtalar yuboriladi va
+      // sessiya yopiladi. Tarmoq bo'lmasa — fonda qayta urinamiz.
       await flush();
-      try {
-        await finishSession(j.sessionId, j.distanceMeters, Math.floor((Date.now() - j.startedAt) / 1000), await ownerToken());
-      } catch {
-        setOnline(false);
-      }
+      if (!(await settleDraft())) scheduleSettle();
     }
     setStatus('finished');
-  }, [flush, stopTimers, ownerToken]);
+  }, [flush, stopTimers, persist, settleDraft, scheduleSettle]);
 
   const discard = useCallback(async () => {
     if (watcher.current) {
@@ -246,7 +357,12 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
       watcher.current = null;
     }
     stopTimers();
+    stopSettleTimer();
+    const j = journal.current;
     journal.current = null;
+    // Server sessiyasi ochiq qolmasin (saqlash yoki bekor qilishdan keyin ham):
+    // qolgan nuqtalar va finish fonda, bir marta urinib ko'riladi.
+    if (j && !j.finished) void syncAndFinish(j);
     setSessionInfo(null);
     await AsyncStorage.removeItem(storageKey);
     setStatus('idle');
@@ -256,7 +372,7 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
     setPointCount(0);
     setLastAccuracy(null);
     setHasUnsynced(false);
-  }, [stopTimers, storageKey]);
+  }, [stopTimers, stopSettleTimer, syncAndFinish, storageKey]);
 
   const toLineString = useCallback((): LngLat[] => {
     const j = journal.current;
@@ -279,9 +395,14 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
         setCoordinates(payloadsToLatLng(j.points));
         setDistance(j.distanceMeters);
         setPointCount(j.points.length);
-        setDuration(Math.floor((Date.now() - j.startedAt) / 1000));
+        const tail = j.points[j.points.length - 1];
+        const end = j.endedAt ?? Date.parse(tail.recordedAt);
+        setDuration(Number.isFinite(end) ? Math.max(0, Math.floor((end - j.startedAt) / 1000)) : 0);
         setStatus('finished');
         refreshUnsynced();
+        // Ilova yozish paytida yopilgan bo'lsa: nuqtalar serverga yetmagan va
+        // sessiya ochiq qolgan — endi yetkazamiz (bo'lmasa fonda qayta urinamiz).
+        if (!j.finished && !(await settleDraft())) scheduleSettle();
       } catch {
         // ignore corrupt journal
       }
@@ -290,9 +411,21 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
       active.current = false;
       if (watcher.current) watcher.current.remove();
       stopTimers();
+      if (settleTimer.current) clearInterval(settleTimer.current);
+      settleTimer.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Chizish paytida ekran o'chmasin: qulflangan ekranda GPS kuzatuvi
+  // to'xtab/siyraklashib, ko'cha chizig'i uzilib qolardi.
+  useEffect(() => {
+    if (status !== 'recording') return undefined;
+    activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
+    return () => {
+      deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
+    };
+  }, [status]);
 
   const value = useMemo<RecorderState>(
     () => ({

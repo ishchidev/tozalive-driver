@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 import { AppBar, BrandLogo, DCard, type IconName } from '@/components/drv';
 import { drv } from '@/theme/tokens';
@@ -48,6 +48,11 @@ function ModuleCard({
 export default function Modules() {
   const { user, signOut } = useAuth();
 
+  // Chiqishdan keyin (yoki ruxsat o'zgarsa) bu ekran bo'sh qolib ketmasin:
+  // foydalanuvchi yo'q — kirish sahifasi; bitta rejim — bosh yo'naltiruvchi.
+  if (!user) return <Redirect href="/login" />;
+  if (!user.canDrive || !user.canMap) return <Redirect href="/" />;
+
   return (
     <View className="flex-1 bg-dbg">
       <StatusBar style="light" />
@@ -74,7 +79,7 @@ export default function Modules() {
 
         {/* Kartalar foydalanuvchi ruxsatiga ko'ra (defense-in-depth) — bu ekranga
             odatda ikkala ruxsat bilan kelinadi, lekin baribir gate qilamiz. */}
-        {user?.canDrive ? (
+        {user.canDrive ? (
           <ModuleCard
             title={t.driverCardTitle}
             subtitle={t.driverCardSub}
@@ -82,7 +87,7 @@ export default function Modules() {
             onPress={() => router.push('/driver')}
           />
         ) : null}
-        {user?.canMap ? (
+        {user.canMap ? (
           <ModuleCard
             title={t.mapperCardTitle}
             subtitle={t.mapperCardSub}

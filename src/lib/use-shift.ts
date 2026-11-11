@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { driverKeys, fetchShiftToday, type ShiftStop } from '@/api/driver';
@@ -48,9 +48,13 @@ export function useShift(plate: string, opts?: { refetchInterval?: number }) {
   const doneCount = stops.filter((s) => s.done).length;
   const totalCount = stops.length;
 
+  // toggle barqaror bo'lsin (StopRow memo'si har renderda buzilmasin);
+  // query.data structural sharing tufayli faqat haqiqiy o'zgarishda yangilanadi.
+  const shiftData = query.data;
+
   /** Belgilash/bekor qilish. `force` berilsa o'sha holatga o'tkazadi. */
-  const toggle = async (stop: ShiftStop, force?: boolean) => {
-    const data = query.data;
+  const toggle = useCallback(async (stop: ShiftStop, force?: boolean) => {
+    const data = shiftData;
     if (!data || busy.current.has(stop.mahallaServiceId)) return;
     const nextDone = force ?? !stop.done;
     if (nextDone === stop.done) return;
@@ -79,7 +83,7 @@ export function useShift(plate: string, opts?: { refetchInterval?: number }) {
       busy.current.delete(stop.mahallaServiceId);
       setSending(new Set(busy.current));
     }
-  };
+  }, [shiftData, enqueue, plate, qc, date]);
 
   return {
     ...query,

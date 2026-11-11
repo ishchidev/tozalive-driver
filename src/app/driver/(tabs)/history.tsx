@@ -6,10 +6,11 @@ import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchSessions, sessionKeys, type WorkSessionSummary } from '@/api/session';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
-import { fmtDateLong, fmtPlate, pctOf } from '@/lib/format';
+import { fmtDateLong, fmtPlate, pctText } from '@/lib/format';
 import { AppBar, Chip, DCard, StateView } from '@/components/drv';
 import { QueueBanner } from '@/components/queue-banner';
 import { drv } from '@/theme/tokens';
+import { usePullRefresh } from '@/lib/use-pull-refresh';
 import { MONTHS_LONG as MONTHS, t } from '@/lib/i18n';
 
 const HistoryRow = memo(function HistoryRow({
@@ -20,12 +21,12 @@ const HistoryRow = memo(function HistoryRow({
   onOpen: (s: WorkSessionSummary) => void;
 }) {
   const active = item.status === 'active';
-  const pct = pctOf(item.progress);
+  const pct = pctText(item.progress, item.streetsTotal);
   const date = fmtDateLong(item.serviceDate, MONTHS);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${item.mahallaName}, ${date}, ${pct}%`}
+      accessibilityLabel={item.streetsTotal > 0 ? `${item.mahallaName}, ${date}, ${pct}` : `${item.mahallaName}, ${date}`}
       onPress={() => onOpen(item)}
       className="mb-3 min-h-[76px] flex-row items-center rounded-dmd border border-dline bg-white p-4 active:bg-[#F5F8F5]"
     >
@@ -36,15 +37,18 @@ const HistoryRow = memo(function HistoryRow({
         <Text className="font-m700 text-[16px] leading-[23px] text-[#0E1A13]" numberOfLines={2}>
           {item.mahallaName}
         </Text>
-        <Text className="mt-0.5 font-m500 text-[14px] text-ink2" numberOfLines={1}>
-          {date} · {item.streetsDone} / {item.streetsTotal}
+        <Text className="mt-0.5 font-m500 text-[14px] text-ink2" numberOfLines={2}>
+          {item.streetsTotal > 0 ? `${date} · ${item.streetsDone} / ${item.streetsTotal}` : date}
         </Text>
       </View>
       <View className="items-end">
-        <Text className="font-m800 text-[17px]" style={{ color: active ? drv.warnInk : drv.brand }}>
-          {pct}%
-        </Text>
-        <View className="mt-[5px]">
+        {/* Ko'chasiz mahallada foiz yo'q — yolg'iz "—" chalkashtiradi. */}
+        {item.streetsTotal > 0 ? (
+          <Text className="mb-[5px] font-m800 text-[17px]" style={{ color: active ? drv.warnInk : drv.brand }}>
+            {pct}
+          </Text>
+        ) : null}
+        <View>
           <Chip small label={active ? t.statusActiveShort : t.statusFinished} tone={active ? 'amber' : 'green'} />
         </View>
       </View>
@@ -55,11 +59,13 @@ const HistoryRow = memo(function HistoryRow({
 export default function DriverHistory() {
   const { vehicle } = useSelectedVehicle();
   const plate = vehicle?.plate ?? '';
-  const { data, isLoading, isError, refetch, isRefetching } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: sessionKeys.list(plate),
     queryFn: () => fetchSessions(plate, 50),
     enabled: !!plate,
   });
+  // Spinner faqat qo'lda tortilganda (fondagi so'rovlarda kontent surilmasin).
+  const pull = usePullRefresh(refetch);
 
   const onOpen = useCallback((s: WorkSessionSummary) => {
     if (s.status === 'active') router.push('/driver/session');
@@ -110,8 +116,8 @@ export default function DriverHistory() {
           renderItem={renderItem}
           contentContainerStyle={{ padding: 16, paddingBottom: 24, flexGrow: 1 }}
           ListHeaderComponent={<QueueBanner stale={isError} />}
-          refreshing={isRefetching}
-          onRefresh={refetch}
+          refreshing={pull.refreshing}
+          onRefresh={pull.onRefresh}
           initialNumToRender={10}
           windowSize={7}
           ListEmptyComponent={

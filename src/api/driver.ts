@@ -100,7 +100,35 @@ export interface DriverReport {
   tuman: string | null;
   status: 'open' | 'seen' | 'resolved';
   createdAt: string;
+  /** Dispetcher bilan yozishma (eski backendda bo'lmasligi mumkin). */
+  messageCount?: number;
+  /** Dispetcherning haydovchi hali ochmagan xabarlari. */
+  unreadCount?: number;
+  lastMessageAt?: string | null;
 }
+
+/** Muammo xabari ostidagi chat xabari. */
+export interface ReportMessage {
+  id: number;
+  reportId: string;
+  author: 'driver' | 'dispatcher';
+  authorName: string | null;
+  body: string;
+  createdAt: string;
+}
+
+export interface ReportChat {
+  reportId: string;
+  status: DriverReport['status'];
+  messages: ReportMessage[];
+  /** Haydovchi o'qigan oxirgi xabar id'si. */
+  readId: number;
+  /** Dispetcher o'qigan oxirgi xabar id'si ("o'qildi" belgisi). */
+  peerReadId: number;
+}
+
+/** Chat matni chegarasi (backend bilan bir xil). */
+export const REPORT_MESSAGE_MAX = 1000;
 
 export interface ServiceCompletion {
   id: string;
@@ -141,6 +169,7 @@ export const driverKeys = {
     ['driver', 'shift', plate, date ?? 'today'] as const,
   schedule: (plate: string) => ['driver', 'schedule', plate] as const,
   reports: (plate: string) => ['driver', 'reports', plate] as const,
+  reportChat: (id: string) => ['driver', 'report-chat', id] as const,
   mahallaMap: (id: string, plate?: string) =>
     ['driver', 'mahalla-map', id, plate ?? ''] as const,
 };
@@ -182,6 +211,27 @@ export async function fetchSchedule(plate: string): Promise<DriverSchedule> {
 export async function fetchReports(plate: string): Promise<DriverReport[]> {
   const res = await api.get('/driver/reports', { params: { plate } });
   return res.data as DriverReport[];
+}
+
+export async function fetchReportChat(reportId: string, after?: number): Promise<ReportChat> {
+  const res = await api.get(`/driver/reports/${encodeURIComponent(reportId)}/messages`, {
+    params: after ? { after } : undefined,
+  });
+  return res.data as ReportChat;
+}
+
+export async function sendReportMessage(
+  reportId: string,
+  body: string,
+  clientRequestId: string,
+): Promise<ReportMessage> {
+  const res = await api.post(`/driver/reports/${encodeURIComponent(reportId)}/messages`, { body, clientRequestId });
+  return res.data as ReportMessage;
+}
+
+export async function markReportRead(reportId: string, upTo: number): Promise<{ readId: number }> {
+  const res = await api.post(`/driver/reports/${encodeURIComponent(reportId)}/read`, { upTo });
+  return res.data as { readId: number };
 }
 
 export interface ReportInput {

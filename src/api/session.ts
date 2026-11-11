@@ -55,6 +55,9 @@ export interface WorkSession {
   /** at_landfill bosqichida shu tashrifda "chiqindi tushirildi" qayd etilgan
    *  (boshqa bosqichlarda doim false). Eski backend'da bo'lmasligi mumkin. */
   dumpedThisVisit?: boolean;
+  /** false — `streets[].coordinates` yuborilmagan (`geometry=0` so'rovi).
+   *  Eski backend'da yo'q (= to'liq). */
+  geometry?: boolean;
 }
 
 export interface WorkSessionSummary {
@@ -98,8 +101,12 @@ export const sessionKeys = {
 const auth = (token?: string) =>
   token ? { headers: { Authorization: `Bearer ${token}` } } : undefined;
 
-export async function fetchActiveSession(plate: string): Promise<WorkSession | null> {
-  const res = await api.get('/driver/session/active', { params: { plate } });
+export async function fetchActiveSession(
+  plate: string,
+  opts?: { geometry?: boolean },
+): Promise<WorkSession | null> {
+  const params = opts?.geometry === false ? { plate, geometry: '0' } : { plate };
+  const res = await api.get('/driver/session/active', { params });
   // Bo'sh javob (204 / '' / null) = faol sessiya yo'q.
   return (res.data || null) as WorkSession | null;
 }

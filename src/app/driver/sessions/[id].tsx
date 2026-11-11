@@ -5,18 +5,25 @@ import { StatusBar } from 'expo-status-bar';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchSession, sessionKeys, type WorkSession } from '@/api/session';
-import { fmtDateLong, fmtKm, fmtPlate, fmtWork, pctOf } from '@/lib/format';
+import { fmtDateLong, fmtKm, fmtPlate, fmtWork, pctOf, pctText } from '@/lib/format';
 import { AppBar, Chip, DButton, DCard, StateView, SuccessHero, SumRow } from '@/components/drv';
 import { drv } from '@/theme/tokens';
 import { MONTHS_LONG, t } from '@/lib/i18n';
 
+const NO_STREETS = t.noStreetsShort.charAt(0).toUpperCase() + t.noStreetsShort.slice(1);
+
 function Rows({ s }: { s: WorkSession }) {
-  const pct = pctOf(s.progress);
   return (
     <>
       <SumRow k={t.areaRow} v={s.mahallaName} />
-      <SumRow k={t.servicedStreets} v={`${s.streetsDone} / ${s.streetsTotal}`} />
-      <SumRow k={t.progress} v={`${pct}%`} accent />
+      {s.streetsTotal > 0 ? (
+        <>
+          <SumRow k={t.servicedStreets} v={`${s.streetsDone} / ${s.streetsTotal}`} />
+          <SumRow k={t.progress} v={pctText(s.progress, s.streetsTotal)} accent />
+        </>
+      ) : (
+        <SumRow k={t.servicedStreets} v={NO_STREETS} />
+      )}
       <SumRow k={t.distanceTravelled} v={`${fmtKm(s.distanceKm)} km`} />
       <SumRow k={t.workTimeRow} v={fmtWork(s.workSeconds, { h: t.hoursWord, m: t.minLong })} />
       <SumRow k={t.landfillTripsRow} v={`${s.landfillTrips} ${t.timesUnit}`} />
@@ -85,7 +92,7 @@ export default function SessionDetail() {
       <View className="flex-1 bg-dbg">
         <StatusBar style="light" />
         <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
-          <SuccessHero title={t.workFinished} sub={`${data.mahallaName} · ${pct}${t.pctDoneSuffix}`} />
+          <SuccessHero title={t.workFinished} sub={`${data.mahallaName} · ${data.streetsTotal > 0 ? `${pct}${t.pctDoneSuffix}` : t.noStreetsShort}`} />
           <View className="p-4">
             <DCard className="px-[18px] py-1">
               <Rows s={data} />
@@ -112,8 +119,15 @@ export default function SessionDetail() {
             </Text>
             <Chip label={finished ? t.statusFinished : t.statusActiveShort} tone={finished ? 'green' : 'amber'} />
           </View>
-          <SumRow k={t.streetsRow} v={`${data.streetsDone} / ${data.streetsTotal}`} />
-          <SumRow k={t.progress} v={`${pct}%`} accent />
+          {data.streetsTotal > 0 ? (
+            <>
+              <SumRow k={t.streetsRow} v={`${data.streetsDone} / ${data.streetsTotal}`} />
+              <SumRow k={t.progress} v={pctText(data.progress, data.streetsTotal)} accent />
+            </>
+          ) : (
+            // "0 / 0" va "—" o'rniga — mahalla ko'chalari hali xaritada yo'q.
+            <SumRow k={t.streetsRow} v={NO_STREETS} />
+          )}
           <SumRow k={t.distanceRow} v={`${fmtKm(data.distanceKm)} km`} />
           <SumRow k={t.workTimeRow} v={fmtWork(data.workSeconds, { h: t.hoursWord, m: t.minLong })} />
           <SumRow k={t.landfillTripsRow} v={`${data.landfillTrips} ${t.timesUnit}`} />

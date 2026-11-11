@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { useAuth } from '@/lib/auth';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
+import { useOfflineQueue } from '@/lib/offline-queue';
 import { prettyUzPhone } from '@/lib/phone';
 import { fmtPlate, fmtVehicleType } from '@/lib/format';
 import { AppBar, DButton, DCard, ListItem, PlateBadge, Sheet } from '@/components/drv';
@@ -14,6 +15,8 @@ export default function DriverProfile() {
   const { user, signOut } = useAuth();
   const { vehicle, profile, locked, clear } = useSelectedVehicle();
   const [confirm, setConfirm] = useState(false);
+  const { pending, failedCount, flushNow } = useOfflineQueue();
+  const unsent = pending + failedCount;
 
   const name = profile?.fullName || vehicle?.haydovchi || t.driver;
   const phone = prettyUzPhone(profile?.phone) ?? t.notSet;
@@ -71,7 +74,11 @@ export default function DriverProfile() {
         ) : null}
 
         <View className="mt-4">
-          <DButton label={t.signOut} variant="dangerOutline" size="lg" icon="log-out-outline" onPress={() => setConfirm(true)} />
+          <DButton label={t.signOut} variant="dangerOutline" size="lg" icon="log-out-outline" onPress={() => {
+              // Chiqishdan oldin navbatni yuborishga urinamiz (javobni kutmaymiz).
+              void flushNow();
+              setConfirm(true);
+            }} />
         </View>
         <Text className="mt-4 text-center font-m500 text-[14px] text-ink2">
           {t.appVersionRow} {version}
@@ -79,6 +86,13 @@ export default function DriverProfile() {
       </ScrollView>
 
       <Sheet open={confirm} onClose={() => setConfirm(false)} icon="log-out-outline" tone="red" title={t.signOutConfirmTitle}>
+        {unsent > 0 ? (
+          <View accessibilityRole="alert" className="mt-3.5 rounded-dlg border border-[#F0DCB3] bg-warnSoft p-4">
+            <Text className="font-m700 text-[15px] leading-[22px] text-[#8A5A0A]">
+              {unsent} {t.signOutPendingNote}
+            </Text>
+          </View>
+        ) : null}
         <View className="mt-5">
           <DButton
             label={t.signOutConfirmYes}

@@ -399,10 +399,10 @@ export function ProgressBar({ value, height = 12 }: { value: number; height?: nu
       accessibilityValue={{ min: 0, max: 100, now: Math.round(v * 100) }}
     >
       {width > 0 ? (
+        // Animated.View NativeWind className'ni qabul qilmaydi — stil inline.
         <Animated.View
-          className="h-full rounded-full"
           style={[
-            { width, transform: [{ translateX }] },
+            { width, height: '100%', borderRadius: 999, transform: [{ translateX }] },
             gradient(`linear-gradient(90deg, ${drv.accent}, ${drv.brand})`, drv.brand),
           ]}
         />
@@ -499,9 +499,11 @@ export function Banner({
       </Text>
       {action && onAction ? (
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={action}
           onPress={onAction}
           hitSlop={8}
-          className="ml-2 rounded-pill px-3 py-1.5 active:opacity-70"
+          className="ml-2 min-h-[44px] justify-center rounded-pill px-3 py-1.5 active:opacity-70"
           style={{ backgroundColor: 'rgba(255,255,255,0.16)' }}
         >
           <Text className="font-m700 text-[14px]" style={{ color: b.fg }}>
@@ -521,6 +523,7 @@ export function StateView({
   text,
   action,
   onAction,
+  actionIcon = 'refresh',
   secondary,
   onSecondary,
 }: {
@@ -530,6 +533,8 @@ export function StateView({
   text?: string;
   action?: string;
   onAction?: () => void;
+  /** Asosiy tugma belgisi — "qayta urinish" bo'lmasa (masalan bosh sahifaga) almashtiring. */
+  actionIcon?: IconName;
   secondary?: string;
   onSecondary?: () => void;
 }) {
@@ -545,7 +550,7 @@ export function StateView({
       ) : null}
       {action && onAction ? (
         <View className="mt-6 w-full">
-          <DButton label={action} icon="refresh" onPress={onAction} size="lg" />
+          <DButton label={action} icon={actionIcon} onPress={onAction} size="lg" />
         </View>
       ) : null}
       {secondary && onSecondary ? (
@@ -839,8 +844,10 @@ export function PopIcon({
   }, [scale]);
   return (
     <Animated.View
-      className="items-center justify-center rounded-full"
-      style={{ width: size, height: size, backgroundColor: bg, transform: [{ scale }] }}
+      style={{
+        width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: bg, transform: [{ scale }],
+      }}
     >
       <Ionicons name={icon} size={size * 0.48} color={color} />
     </Animated.View>
@@ -894,8 +901,9 @@ export function useToast(bottom: number) {
       pointerEvents="none"
       accessibilityLiveRegion="assertive"
       accessibilityRole="alert"
-      className="absolute left-6 right-6 items-center"
-      style={{ bottom, opacity: anim, transform: [{ translateY }] }}
+      // Animated.View className'ni qabul qilmaydi — joylashuv inline (aks holda
+      // toast ekrandan tashqariga chiqib, xabarlar ko'rinmasdi).
+      style={{ position: 'absolute', left: 24, right: 24, alignItems: 'center', bottom, opacity: anim, transform: [{ translateY }] }}
     >
       <View className="rounded-dmd bg-dark px-[18px] py-3" style={drvShadow.md}>
         <Text className="text-center font-m600 text-[15px] leading-[22px] text-white">{msg}</Text>

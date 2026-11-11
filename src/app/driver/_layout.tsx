@@ -18,6 +18,7 @@ export const unstable_settings = {
  *   ├─ session           DRV-06 faol ish + DRV-08/09/10 poligon bosqichlari
  *   ├─ sessions/[id]     DRV-16 xulosa / tarix tafsiloti
  *   ├─ report            DRV-12/13 nosozlik / muammo xabari
+ *   ├─ report-chat/[id]  muammo xabari bo'yicha dispetcher bilan yozishma
  *   └─ schedule          haftalik marshrut
  * RBAC qo'riqchisi bitta joyda — butun modul uchun (deep link ham).
  */
@@ -33,6 +34,7 @@ export default function DriverLayout() {
         <Stack.Screen name="session" />
         <Stack.Screen name="sessions/[id]" />
         <Stack.Screen name="report" />
+        <Stack.Screen name="report-chat/[id]" />
         <Stack.Screen name="schedule" />
       </Stack>
     </ModuleGate>

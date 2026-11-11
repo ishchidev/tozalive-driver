@@ -2,10 +2,8 @@ import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Modal,
   Pressable,
   ScrollView,
-  Switch,
   Text,
   TextInput,
   View,
@@ -13,10 +11,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import * as Location from 'expo-location';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createMahalla, fetchMahallas, mappingKeys, type Mahalla } from '@/api/mapping';
 import { Button, Card } from '@/components/ui';
+import { KeyboardSafeModal } from '@/components/keyboard-safe-modal';
+import { Toggle } from '@/components/toggle';
+import { usePullRefresh } from '@/lib/use-pull-refresh';
+import { quickPosition } from '@/lib/quick-position';
 import { ModuleGate } from '@/lib/module-gate';
 import { useAuth } from '@/lib/auth';
 import { colors } from '@/theme/tokens';
@@ -124,10 +125,12 @@ function MapperHomeScreen() {
   const [locating, setLocating] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
 
-  const { data, isLoading, isError, refetch, isRefetching } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: mappingKeys.mahallas(undefined, undefined),
     queryFn: () => fetchMahallas(),
   });
+  // Spinner faqat qo'lda tortilganda (fondagi so'rovlarda kontent surilmasin).
+  const pull = usePullRefresh(refetch);
 
   const addMutation = useMutation({
     mutationFn: async () => {
@@ -136,14 +139,10 @@ function MapperHomeScreen() {
       if (useLoc) {
         setLocating(true);
         try {
-          const perm = await Location.requestForegroundPermissionsAsync();
-          if (perm.status === 'granted') {
-            const pos = await Location.getCurrentPositionAsync({
-              accuracy: Location.Accuracy.High,
-            });
-            lat = pos.coords.latitude;
-            lng = pos.coords.longitude;
-          }
+          // Ixtiyoriy: ko'pi bilan ~8 s; GPS o'chiq bo'lsa ham mahalla qo'shiladi.
+          const pos = await quickPosition();
+          lat = pos?.lat;
+          lng = pos?.lng;
         } finally {
           setLocating(false);
         }
@@ -303,8 +302,8 @@ function MapperHomeScreen() {
           data={filtered}
           keyExtractor={(m) => m.id}
           contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 24 }}
-          refreshing={isRefetching}
-          onRefresh={refetch}
+          refreshing={pull.refreshing}
+          onRefresh={pull.onRefresh}
           ListHeaderComponent={
             <Text className="mb-3 text-[13px] font-bold uppercase tracking-wider text-muted">
               {t.selectMahalla}
@@ -327,11 +326,7 @@ function MapperHomeScreen() {
         />
       )}
 
-      <Modal visible={addOpen} transparent animationType="slide" onRequestClose={() => setAddOpen(false)}>
-        <View className="flex-1 justify-end bg-black/40">
-          <View className="rounded-t-3xl bg-card px-5 pt-4" style={{ paddingBottom: insets.bottom + 20 }}>
-            <View className="mb-5 h-1.5 w-12 self-center rounded-full bg-line" />
-
+      <KeyboardSafeModal visible={addOpen} onClose={() => setAddOpen(false)}>
             {/* Header */}
             <View className="mb-5 flex-row items-center">
               <View className="mr-3 h-12 w-12 items-center justify-center rounded-2xl bg-primarySoft">
@@ -361,6 +356,7 @@ function MapperHomeScreen() {
                 placeholder="Yoshlik MFY"
                 placeholderTextColor={colors.muted}
                 autoFocus
+                returnKeyType="next"
                 className="ml-2.5 h-full flex-1 text-[16px] font-semibold text-ink"
               />
             </View>
@@ -381,7 +377,14 @@ function MapperHomeScreen() {
             </View>
 
             {/* GPS location toggle */}
-            <View className="mb-5 flex-row items-center rounded-field border border-line bg-canvas px-3.5 py-3">
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityLabel={t.useCurrentLocation}
+              accessibilityState={{ checked: useLoc, disabled: locating }}
+              disabled={locating}
+              onPress={() => setUseLoc((v) => !v)}
+              className="mb-5 flex-row items-center rounded-field border border-line bg-canvas px-3.5 py-3 active:opacity-80"
+            >
               <View className="mr-3 h-9 w-9 items-center justify-center rounded-xl bg-primarySoft">
                 <Ionicons name="navigate" size={17} color={colors.primary} />
               </View>
@@ -394,14 +397,9 @@ function MapperHomeScreen() {
               {locating ? (
                 <ActivityIndicator color={colors.primary} />
               ) : (
-                <Switch
-                  value={useLoc}
-                  onValueChange={setUseLoc}
-                  trackColor={{ true: colors.primary, false: colors.line }}
-                  thumbColor={colors.white}
-                />
+                <Toggle value={useLoc} on={colors.primary} off="#C3CEC8" />
               )}
-            </View>
+            </Pressable>
 
             {addError ? (
               <View className="mb-3 flex-row items-center rounded-field bg-recordSoft px-3 py-2.5">
@@ -423,9 +421,7 @@ function MapperHomeScreen() {
                 />
               </View>
             </View>
-          </View>
-        </View>
-      </Modal>
+      </KeyboardSafeModal>
     </View>
   );
 }

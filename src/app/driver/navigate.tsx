@@ -23,7 +23,7 @@ import {
 import { useAuth } from '@/lib/auth';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
 import { useShift } from '@/lib/use-shift';
-import { openSessionScreen } from '@/lib/use-session';
+import { openSessionScreen, useActiveSession } from '@/lib/use-session';
 import { useMyLocation } from '@/lib/use-my-location';
 import {
   clockAfter,
@@ -80,42 +80,60 @@ export default function NavigateToArea() {
 
   const vehiclePt = useStablePt(map.data?.vehicle?.lat, map.data?.vehicle?.lng);
   const mePt = useMemo<Pt | null>(() => (me ? toPt(me) : null), [me]);
-  // Mashina GPS'i (Wialon) ustun; bo'lmasa telefon joylashuvi.
+  const phonePt = validPt(mePt) ? mePt : null;
+  // Masofa/vaqt: haydovchi telefoni ustun (u qayerda bo'lsa — o'sha), bo'lmasa mashina GPS'i.
   const origin = useMemo<Pt | null>(
-    () => (validPt(vehiclePt) ? vehiclePt : validPt(mePt) ? mePt : null),
-    [vehiclePt, mePt],
+    () => phonePt ?? (validPt(vehiclePt) ? vehiclePt : null),
+    [phonePt, vehiclePt],
   );
 
   const straightKm = origin && dest ? haversineKm(origin, dest) : null;
   const km = straightKm != null ? roadKm(straightKm) : null;
   const minutes = km != null ? etaMinutes(km) : null;
 
-  const inside = !origin
+  // "Hududdasiz" FAQAT telefon joylashuvi bo'yicha: mashina hududda turib,
+  // haydovchi boshqa joydan ishni boshlay olmasin (server ham tekshiradi).
+  const phoneKm = phonePt && dest ? haversineKm(phonePt, dest) : null;
+  const inside = !phonePt
     ? false
     : boundary.length
-      ? pointInRings(origin, boundary)
-      : straightKm != null && straightKm <= ARRIVE_RADIUS_KM;
+      ? pointInRings(phonePt, boundary)
+      : phoneKm != null && phoneKm <= ARRIVE_RADIUS_KM;
+  /** Telefon aniq hududdan tashqarida (chegara bor) — boshlash tugmasi xira. */
+  const awayFromArea = !!phonePt && boundary.length > 0 && !inside;
+  /** Chegara bor, lekin telefon joylashuvi yo'q — GPS yoqish kerak. */
+  const needPhoneGps = !phonePt && boundary.length > 0;
+  const [awayNote, setAwayNote] = useState(false);
+  /** Xizmat qatori xaritadagi mahallaga bog'lanmagan yoki chegarasi yo'q —
+   *  hududni tekshirib bo'lmaydi, server ishni boshlatmaydi. */
+  const unmapped = !mahallaId || (map.isSuccess && boundary.length === 0);
 
   // "Hududga kirdingiz" — GPS aniqlaganda bir marta avtomatik, yoki qo'lda.
   const [sheet, setSheet] = useState<null | 'gps' | 'manual'>(null);
   const autoShown = useRef(false);
   useEffect(() => {
-    if (inside && !autoShown.current && focused) {
+    if (inside && !unmapped && !autoShown.current && focused) {
       autoShown.current = true;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setSheet('gps');
     }
-  }, [inside, focused]);
+  }, [inside, unmapped, focused]);
 
   const [error, setError] = useState<string | null>(null);
   /** 409 — boshqa mahallada faol sessiya bor: xabar + "davom ettirish" taklifi. */
   const [conflict, setConflict] = useState(false);
+  // Boshqa mahallada ochiq ish bo'lsa — "Boshlash" o'rniga darhol "Faol ishni
+  // ochish" (aks holda haydovchi bosadi va 409 xatosini ko'radi).
+  const { session: openSession } = useActiveSession(plate);
+  const busyElsewhere = !!openSession && openSession.mahallaServiceId !== sid;
+  const showConflict = conflict || busyElsewhere;
   const start = useMutation({
     mutationFn: () =>
       startSession({
         plate,
         mahallaServiceId: sid,
-        ...(origin ? { lat: origin.lat, lng: origin.lng } : {}),
+        // Faqat telefon joylashuvi — server shu nuqtani mahalla chegarasi bilan solishtiradi.
+        ...(phonePt ? { lat: phonePt.lat, lng: phonePt.lng } : {}),
       }),
     onSuccess: (session) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -160,6 +178,7 @@ export default function NavigateToArea() {
             title={shift.isError ? t.serverErrTitle : t.taskNotFoundTitle}
             text={shift.isError ? t.serverErrSub : t.taskNotFoundSub}
             action={t.toHome}
+            actionIcon="home"
             onAction={() => router.back()}
           />
         </DCard>
@@ -216,9 +235,36 @@ export default function NavigateToArea() {
         ) : (
           <Text className="py-3 text-center font-m600 text-[15px] text-ink2">{t.locationUnknown}</Text>
         )}
-        {canEdit ? (
+        {canEdit && unmapped ? (
+          <View accessibilityRole="alert" className="mt-3 flex-row items-center rounded-dmd bg-warnSoft px-3.5 py-3">
+            <Ionicons name="map-outline" size={20} color={drv.warnInk} />
+            <Text className="ml-2.5 flex-1 font-m700 text-[15px] leading-[21px]" style={{ color: drv.warnInk }}>
+              {t.unmappedArea}
+            </Text>
+          </View>
+        ) : canEdit ? (
           <View className="mt-3">
-            <DButton label={t.arrivedManual} size="xl" icon="flag" onPress={() => setSheet('manual')} />
+            <DButton
+              label={t.arrivedManual}
+              size="xl"
+              icon="flag"
+              dimmed={awayFromArea}
+              onPress={() => {
+                if (awayFromArea) {
+                  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+                  setAwayNote(true);
+                  return;
+                }
+                setSheet('manual');
+              }}
+            />
+            {awayFromArea && awayNote ? (
+              <Text accessibilityRole="alert" className="mt-2 text-center font-m700 text-[15px] leading-[21px]" style={{ color: drv.dangerInk }}>
+                {t.notInAreaPrefix} {phoneKm != null ? `${fmtKm(roadKm(phoneKm))} km` : ''} {t.notInAreaSuffix}
+              </Text>
+            ) : needPhoneGps ? (
+              <Text className="mt-2 text-center font-m600 text-[14px] leading-[20px] text-ink2">{t.needPhoneGps}</Text>
+            ) : null}
           </View>
         ) : null}
         <DButton label={t.cancelRoute} variant="ghost" size="md" haptic={false} onPress={() => router.back()} />
@@ -249,7 +295,12 @@ export default function NavigateToArea() {
           </View>
         ) : null}
         <View className="pt-4">
-          {conflict ? (
+          {busyElsewhere && !error ? (
+            <Text className="mb-2.5 text-center font-m600 text-[15px] leading-[21px]" style={{ color: drv.warnInk }}>
+              {openSession?.mahallaName} — {t.statusActive}
+            </Text>
+          ) : null}
+          {showConflict ? (
             <DButton
               label={t.openActiveSession}
               size="xl"

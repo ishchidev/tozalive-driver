@@ -261,3 +261,25 @@ test('replayed 409 swallowed by the sender settles silently; unswallowed replay 
   await h.store.flush();
   assert.equal(h.snapshot.failed.length, 1);
 });
+
+test('a live action resolves once it is sent, without waiting for actions queued after it', async () => {
+  const release = deferred();
+  const h = harness({ send: async (a) => { if (a.payload.mahallaServiceId === 'stop-2') await release.promise; } });
+  const first = h.store.enqueue(action());
+  const second = h.store.enqueue(action('completion.mark', 'stop-2'));
+  assert.equal(await first, 'sent');
+  assert.equal(h.snapshot.queue.length, 1, 'stop-2 still in flight');
+  release.resolve();
+  assert.equal(await second, 'sent');
+  assert.equal(h.snapshot.queue.length, 0);
+});
+
+test('a live report rejected by the server returns its reason and is not dead-lettered', async () => {
+  const bad = { response: { status: 400, data: { message: 'Mashina topilmadi' } } };
+  const h = harness({ send: async () => { throw bad; } });
+  const out = await h.store.enqueueWithError({ kind: 'report.create', plate: '01A001AA', payload: { plate: '01A001AA', category: 'other' } });
+  assert.equal(out.result, 'failed');
+  assert.equal(out.error, bad);
+  assert.equal(h.snapshot.queue.length, 0);
+  assert.equal(h.snapshot.failed.length, 0);
+});

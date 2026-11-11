@@ -80,7 +80,7 @@ export default function AssignmentDetails() {
           <View className="flex-1 items-center justify-center">
             <ActivityIndicator color={drv.brand} size="large" />
           </View>
-        ) : isError ? (
+        ) : isError && !data ? (
           <View className="flex-1 justify-center bg-dbg px-4 pb-6">
             <StateView icon="cloud-offline-outline" tone="red" title={t.serverErrTitle} text={t.serverErrSub} action={t.retry} onAction={() => refetch()} />
           </View>

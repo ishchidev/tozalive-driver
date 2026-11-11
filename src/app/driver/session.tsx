@@ -39,7 +39,7 @@ import { useOfflineQueue } from '@/lib/offline-queue';
 import { useActiveSession, useLiveSeconds, type ActOutcome } from '@/lib/use-session';
 import { useMyLocation } from '@/lib/use-my-location';
 import { etaMinutes, pointInRings, ringsCenter, roadKm, toLatLng, validPt, type Pt } from '@/lib/geo';
-import { fmtKm, fmtPlate, fmtWork, pctOf } from '@/lib/format';
+import { fmtKm, fmtPlate, fmtWork, pctOf, pctText } from '@/lib/format';
 import { DEFAULT_CENTER, drv, drvShadow } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
 
@@ -88,7 +88,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   const qc = useQueryClient();
   const { user } = useAuth();
   const canEdit = !!user?.canDriveEdit;
-  const { flushNow } = useOfflineQueue();
+  const { flushNow, hasPendingForSession } = useOfflineQueue();
   const active = useActiveSession(plate, { poll: true });
   const { dumped, act, markStreet, dataUpdatedAt, refetch: refetchActive } = active;
   const s = active.session ?? session;
@@ -198,6 +198,9 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
     mutationFn: async () => {
       // Navbatdagi ko'cha belgilari avval yuborilsin (yakunlangan sessiyaga 409 bo'lmasin).
       await flushNow();
+      // Navbat bo'shamadi (tarmoq yo'q / server xatosi): yakunlasak, kechroq
+      // yuborilgan ko'cha belgilari 409 bilan jim yo'qolardi.
+      if (hasPendingForSession(s.id)) throw new Error('queued-actions');
       return finishSession(s.id);
     },
     onSuccess: (done) => {
@@ -253,7 +256,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
             className="font-m800 text-[#0E1A13]"
             style={{ fontSize: compact ? 28 : 36, lineHeight: compact ? 34 : 42, letterSpacing: -0.5 }}
           >
-            {pct}%
+            {pctText(s.progress, s.streetsTotal)}
           </Text>
           <Text className="mb-1 font-m700 text-[17px] text-[#0E1A13]">
             <Text className="text-brand">{s.streetsDone}</Text> / {s.streetsTotal} {t.streetWord}
@@ -382,8 +385,8 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
     phase === 'working'
       ? s.mahallaName
       : phase === 'returning'
-        ? `${pct}% · ${s.streetsDone}/${s.streetsTotal} ${t.streetWord}`
-        : `${s.mahallaName} · ${pct}${t.savedPctSuffix}`;
+        ? s.streetsTotal > 0 ? `${pct}% · ${s.streetsDone}/${s.streetsTotal} ${t.streetWord}` : s.mahallaName
+        : s.streetsTotal > 0 ? `${s.mahallaName} · ${pct}${t.savedPctSuffix}` : s.mahallaName;
 
   const streetSheet = sheet && typeof sheet === 'object' ? sheet : null;
   const streetName = streetSheet ? s.streets.find((x) => x.id === streetSheet.street)?.name ?? '' : '';
@@ -479,8 +482,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
             {s.mahallaName}
           </Text>
           <Text className="font-m800 text-[16px] text-brand">
-            {pct}
-            {t.pctDoneSuffix}
+            {s.streetsTotal > 0 ? `${pct}${t.pctDoneSuffix}` : ''}
           </Text>
         </View>
         <View className="pt-4">
@@ -504,7 +506,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         <DCard className="mt-3.5 px-[18px] py-1">
           <SumRow k={t.areaRow} v={s.mahallaName} />
           <SumRow k={t.streetsRow} v={`${s.streetsDone} / ${s.streetsTotal}`} />
-          <SumRow k={t.progress} v={`${pct}%`} accent last />
+          <SumRow k={t.progress} v={pctText(s.progress, s.streetsTotal)} accent last />
         </DCard>
         <ErrorLine text={error} />
         <View className="pt-4">
@@ -519,7 +521,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
       <Sheet open={sheet === 'returned'} onClose={() => setSheet(null)} icon="location" tone="green" title={t.returnedTitle}>
         <Text className="mb-0.5 mt-2 text-center font-m600 text-[15px] text-ink2">{t.returnedSub}</Text>
         <View className="mt-4 flex-row gap-2.5">
-          <Metric value={`${pct}%`} label={t.savedWord} accent />
+          <Metric value={pctText(s.progress, s.streetsTotal)} label={t.savedWord} accent />
           <Metric value={`${s.streetsDone} / ${s.streetsTotal}`} label={t.streetWord} />
         </View>
         <View className="pt-4">

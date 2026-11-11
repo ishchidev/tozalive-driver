@@ -118,6 +118,15 @@ export async function deleteStreet(id: string): Promise<{ id: string; deleted: b
   return res.data as { id: string; deleted: boolean };
 }
 
+/** Ko'chani tahrirlash: nom, chiziq yoki holat (chizuvchi — faqat draft/submitted). */
+export async function updateStreet(
+  id: string,
+  patch: { name?: string; coordinates?: LngLat[]; status?: 'draft' | 'submitted' },
+): Promise<ServiceStreet> {
+  const res = await api.patch(`/mapping/streets/${encodeURIComponent(id)}`, patch);
+  return res.data as ServiceStreet;
+}
+
 export async function submitStreet(input: {
   mahallaId: string;
   sessionId?: string;

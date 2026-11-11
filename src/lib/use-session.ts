@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useIsFocused } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import {
@@ -11,6 +11,7 @@ import {
   type WorkSession,
 } from '@/api/session';
 import { useOfflineQueue, type EnqueueResult, type QueuedAction } from './offline-queue';
+import { canSkipGeometry, mergeGeometry } from './session-geometry';
 
 const NEXT_PHASE: Record<LandfillAction, SessionPhase> = {
   depart: 'to_landfill',
@@ -73,10 +74,19 @@ export function useActiveSession(plate: string, opts?: { poll?: boolean }) {
   const focused = useIsFocused();
   const poll = !!opts?.poll && focused;
   const { enqueueWithError, actions } = useOfflineQueue();
+  const qc = useQueryClient();
 
   const query = useQuery({
     queryKey: sessionKeys.active(plate),
-    queryFn: () => fetchActiveSession(plate),
+    // Ko'cha chiziqlari statik: keshda bo'lsa har 10 s so'rov ularsiz keladi
+    // (trafik va server yuki kamayadi), chiziqlar oldingi javobdan olinadi.
+    queryFn: async () => {
+      const prev = qc.getQueryData<WorkSession | null>(sessionKeys.active(plate));
+      if (!canSkipGeometry(prev)) return fetchActiveSession(plate);
+      const lite = await fetchActiveSession(plate, { geometry: false });
+      if (!lite) return null;
+      return mergeGeometry(lite, prev) ?? fetchActiveSession(plate);
+    },
     enabled: !!plate,
     refetchInterval: poll ? 10000 : false,
     refetchIntervalInBackground: false,

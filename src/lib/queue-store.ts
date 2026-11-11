@@ -24,6 +24,9 @@ export const QUEUE_KINDS: readonly QueuedAction['kind'][] = [
 ];
 const isSession = (kind: QueuedAction['kind']) => kind === 'session.street' || kind === 'session.landfill';
 const isCompletion = (kind: QueuedAction['kind']) => kind === 'completion.mark' || kind === 'completion.undo';
+/** Jonli bosishda server rad etsa xatosi chaqiruvchiga qaytariladigan amallar
+ *  (navbatda o'lik yozuv bo'lib qolmaydi — foydalanuvchi sababini ko'radi). */
+const returnsLiveError = (kind: QueuedAction['kind']) => isSession(kind) || kind === 'report.create';
 
 export function serviceDate(now = new Date()): string {
   return new Date(now.getTime() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -64,6 +67,9 @@ export class OfflineQueueStore {
   private live = new Set<string>();
   /** Jonli yuborishda doimiy rad etilgan sessiya amallari xatosi (id → xato). */
   private rejected = new Map<string, unknown>();
+  /** enqueue() kutayotgan amallar: amal navbatdan chiqqanda (yuborildi / rad
+   *  etildi) chaqiriladi — bosish o'zidan KEYINGI amallarni kutib qolmaydi. */
+  private waiters = new Map<string, () => void>();
   private serial = 0;
   readonly ready: Promise<void>;
 
@@ -135,9 +141,14 @@ export class OfflineQueueStore {
       return { result: 'failed' };
     }
     this.live.add(item.id);
+    const done = new Promise<void>((resolve) => this.waiters.set(item.id, resolve));
     try {
-      await this.flush();
+      // Navbat o'z amalimizgacha kutiladi (tartib saqlanadi), lekin undan
+      // keyingi amallar yuborilishini kutmaymiz: sekin tarmoqda bitta bosish
+      // butun navbat bo'shaguncha aylanib turmasin.
+      await Promise.race([this.flush(), done]);
     } finally {
+      this.waiters.delete(item.id);
       this.live.delete(item.id);
     }
     if (this.rejected.has(item.id)) {
@@ -159,6 +170,13 @@ export class OfflineQueueStore {
       return { queue: [...revived, ...state.queue], failed: [] };
     });
     await this.flush();
+  }
+
+  private release(id: string) {
+    const resolve = this.waiters.get(id);
+    if (!resolve) return;
+    this.waiters.delete(id);
+    resolve();
   }
 
   flush(): Promise<void> {
@@ -185,9 +203,10 @@ export class OfflineQueueStore {
           // Jonli bosilgan sessiya amali server tomonidan rad etildi (masalan 409
           // "Avval chiqindi to'kilganini belgilang") — navbatda qoldirmaymiz,
           // xatoni chaqiruvchiga qaytaramiz (UI server matnini ko'rsatadi).
-          if (kind === 'permanent' && isSession(item.kind) && this.live.has(item.id) && item.tries === 0) {
+          if (kind === 'permanent' && returnsLiveError(item.kind) && this.live.has(item.id) && item.tries === 0) {
             this.rejected.set(item.id, error);
             await this.commit((state) => ({ ...state, queue: state.queue.filter((a) => a.id !== item.id) }));
+            this.release(item.id);
             if (this.deps.active()) this.deps.settled(item);
             continue;
           }
@@ -196,11 +215,13 @@ export class OfflineQueueStore {
             break;
           }
           await this.commit((state) => ({ queue: state.queue.filter((a) => a.id !== item.id), failed: [...state.failed, { ...item, tries }] }));
+          this.release(item.id);
           if (this.deps.active()) this.deps.settled(item);
           continue;
         }
         if (!this.deps.active()) break;
         await this.commit((state) => ({ ...state, queue: state.queue.filter((a) => a.id !== item.id) }));
+        this.release(item.id);
         if (this.deps.active()) this.deps.settled(item);
       } catch {
         // Stop on storage failure. Never claim the action was durably queued.

@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Alert, BackHandler, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   deleteStreet,
@@ -11,10 +11,14 @@ import {
   fetchStreets,
   mappingKeys,
   submitStreet,
+  updateStreet,
+  type LatLng,
+  type LngLat,
   type ServiceStreet,
 } from '@/api/mapping';
 import { MapCanvas } from '@/components/MapCanvas';
 import { RecordingFrame, RecordingPulse } from '@/components/recording-hud';
+import { KeyboardSafeModal } from '@/components/keyboard-safe-modal';
 import { Button, Pill, StatBlock } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { ModuleGate } from '@/lib/module-gate';
@@ -22,14 +26,58 @@ import { useRecorder } from '@/lib/recording/recording-store';
 import { fmtAccuracy, fmtDistance, fmtDuration } from '@/lib/format';
 import { colors, DEFAULT_CENTER } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
+import { useKeyboardHeight } from '@/lib/use-keyboard-height';
+import {
+  canEditStreet,
+  historyPush,
+  historyStart,
+  historyUndo,
+  isSavablePath,
+  lineLengthMeters,
+  reversePath,
+  type EditHistory,
+} from '@/lib/street-edit';
 
-type Phase = 'idle' | 'recording' | 'review';
+type Phase = 'idle' | 'detail' | 'recording' | 'review' | 'edit';
+
+/** Chiziq tahrirlovchisi nima uchun ochilgan. */
+type EditorTarget =
+  | { kind: 'street'; streetId: string }
+  | { kind: 'new'; name: string }
+  | { kind: 'review' };
+
+type NameModal = { mode: 'new' } | { mode: 'rename'; streetId: string } | null;
 
 // Best-effort haptics (no-op on web / unsupported devices).
 const haptic = {
   tap: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}),
   press: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}),
   success: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}),
+};
+
+/** Tasdiqlash oynasi — mobil: Alert; web: window.confirm (RN-web Alert tugmasiz). */
+function confirmAction(title: string, message: string, ok: string, onOk: () => void, destructive = false) {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.confirm(`${title}\n\n${message}`)) onOk();
+    return;
+  }
+  Alert.alert(title, message, [
+    { text: t.cancel, style: 'cancel' },
+    { text: ok, style: destructive ? 'destructive' : 'default', onPress: onOk },
+  ]);
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  draft: t.st_draft,
+  submitted: t.st_submitted,
+  approved: t.st_approved,
+  rejected: t.st_rejected,
+};
+const STATUS_COLOR: Record<string, string> = {
+  draft: '#9AA7A0',
+  submitted: colors.amber,
+  approved: colors.primary,
+  rejected: colors.record,
 };
 
 /** Split metres into a big value + small unit for the recording hero readout. */
@@ -45,22 +93,36 @@ function avgSpeedKmh(distanceM: number, durationS: number): string {
   return ((distanceM / durationS) * 3.6).toFixed(0);
 }
 
+const toLatLngs = (path: LngLat[]): LatLng[] => path.map(([lng, lat]) => ({ latitude: lat, longitude: lng }));
+const EMPTY: LatLng[] = [];
+
 function MappingScreen() {
   const { mahallaId } = useLocalSearchParams<{ mahallaId: string }>();
   const insets = useSafeAreaInsets();
+  // Klaviatura ochilsa pastki panel uning ustiga ko'tariladi (ko'cha nomi ko'rinsin).
+  const keyboard = useKeyboardHeight();
   const qc = useQueryClient();
   const rec = useRecorder();
   const { user } = useAuth();
-  // mapping:edit — chizish / ko'cha yuborish / o'chirish. Faqat-ko'rish (mapping:view)
+  // mapping:edit — chizish / tahrirlash / o'chirish. Faqat-ko'rish (mapping:view)
   // chizuvchi xaritani va ko'chalarni KO'RADI, lekin yoza olmaydi.
   const canRecord = !!user?.canRecord;
 
-  const phase: Phase = rec.mahallaId !== mahallaId ? 'idle' :
+  const recPhase: 'idle' | 'recording' | 'review' = rec.mahallaId !== mahallaId ? 'idle' :
     rec.status === 'recording' ? 'recording' :
     rec.status === 'finished' && rec.coordinates.length > 0 ? 'review' : 'idle';
-  const [nameModal, setNameModal] = useState(false);
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editor, setEditor] = useState<EditorTarget | null>(null);
+  const [history, setHistory] = useState<EditHistory>(() => historyStart([]));
+  const [appendMode, setAppendMode] = useState(false);
+  // Yozib olingan chiziq qo'lda tuzatilgan bo'lsa — saqlashda shu ishlatiladi.
+  const [reviewPath, setReviewPath] = useState<LngLat[] | null>(null);
+  const [nameModal, setNameModal] = useState<NameModal>(null);
   const [streetName, setStreetName] = useState('');
+  const [renameValue, setRenameValue] = useState('');
   const [startError, setStartError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const { data: mahalla } = useQuery({
     queryKey: mappingKeys.mahalla(mahallaId!),
@@ -73,6 +135,58 @@ function MappingScreen() {
     queryFn: () => fetchStreets(mahallaId!),
     enabled: !!mahallaId,
   });
+
+  const selected = useMemo(
+    () => (selectedId ? streets?.find((s) => s.id === selectedId) ?? null : null),
+    [streets, selectedId],
+  );
+
+  const phase: Phase =
+    recPhase === 'recording' ? 'recording' :
+    editor ? 'edit' :
+    recPhase === 'review' ? 'review' :
+    selected ? 'detail' : 'idle';
+
+  const recording = phase === 'recording';
+  const editing = phase === 'edit';
+  const dirty = editing && history.past.length > 0;
+
+  const closeEditor = useCallback(() => {
+    setEditor(null);
+    setAppendMode(false);
+    setActionError(null);
+  }, []);
+
+  const leaveEditor = useCallback(() => {
+    if (!dirty) {
+      closeEditor();
+      return;
+    }
+    confirmAction(t.discardChangesTitle, t.discardChangesMsg, t.leave, closeEditor, true);
+  }, [dirty, closeEditor]);
+
+  // Android "orqaga": yozish paytida — bloklanadi; tahrirlash / tanlangan ko'cha —
+  // avval shu holat yopiladi (ekrandan chiqib ketilmaydi).
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (recording) {
+          Alert.alert(t.finishDrawing, t.finishBeforeLeave);
+          return true;
+        }
+        if (editing) {
+          leaveEditor();
+          return true;
+        }
+        if (selectedId) {
+          setSelectedId(null);
+          return true;
+        }
+        return false;
+      });
+      return () => sub.remove();
+    }, [recording, editing, selectedId, leaveEditor]),
+  );
 
   const suggestedName = useMemo(() => {
     const base = mahalla?.nomi ?? 'Ko‘cha';
@@ -91,67 +205,99 @@ function MappingScreen() {
     [streets],
   );
 
+  const refreshStreets = useCallback(async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: mappingKeys.streets(mahallaId!) }),
+      qc.invalidateQueries({ queryKey: mappingKeys.mahalla(mahallaId!) }),
+      qc.invalidateQueries({ queryKey: ['mapping', 'mahallas'] }),
+    ]);
+  }, [qc, mahallaId]);
+
+  // ── GPS yozuvini saqlash (qoralama yoki ko'rib chiqishga) ─────────────────
   const saveMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (status: 'draft' | 'submitted') =>
       submitStreet({
         mahallaId: mahallaId!,
         sessionId: rec.sessionId ?? undefined,
         name: streetName.trim() || suggestedName,
-        coordinates: rec.toLineString(),
-        status: 'submitted',
+        coordinates: reviewPath ?? rec.toLineString(),
+        status,
       }),
     onSuccess: async () => {
       haptic.success();
       await rec.discard();
-      await qc.invalidateQueries({ queryKey: mappingKeys.streets(mahallaId!) });
-      await qc.invalidateQueries({ queryKey: mappingKeys.mahalla(mahallaId!) });
-      await qc.invalidateQueries({ queryKey: ['mapping', 'mahallas'] });
+      setReviewPath(null);
+      await refreshStreets();
       setStreetName('');
     },
+  });
+
+  // ── Mavjud ko'chani o'zgartirish (nom / chiziq / holat) ───────────────────
+  const updateMutation = useMutation({
+    mutationFn: (v: { id: string; patch: Parameters<typeof updateStreet>[1] }) => updateStreet(v.id, v.patch),
+    onSuccess: async () => {
+      haptic.success();
+      setActionError(null);
+      await refreshStreets();
+    },
+    onError: () => setActionError(t.saveFailed),
+  });
+
+  // ── Qo'lda chizilgan yangi ko'cha ─────────────────────────────────────────
+  const createMutation = useMutation({
+    mutationFn: (v: { name: string; coordinates: LngLat[]; status: 'draft' | 'submitted' }) =>
+      submitStreet({ mahallaId: mahallaId!, ...v }),
+    onSuccess: async (created) => {
+      haptic.success();
+      closeEditor();
+      await refreshStreets();
+      setSelectedId(created.id);
+    },
+    onError: () => setActionError(t.saveFailed),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteStreet(id),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: mappingKeys.streets(mahallaId!) });
-      await qc.invalidateQueries({ queryKey: mappingKeys.mahalla(mahallaId!) });
-      await qc.invalidateQueries({ queryKey: ['mapping', 'mahallas'] });
+      setSelectedId(null);
+      await refreshStreets();
     },
     onError: () => Alert.alert(t.deleteFailed),
   });
 
   const confirmDelete = (s: ServiceStreet) => {
-    Alert.alert(
-      t.deleteStreetTitle,
-      `"${s.name}" ${t.deleteStreetMsg}`,
-      [
-        { text: t.cancel, style: 'cancel' },
-        {
-          text: t.delete,
-          style: 'destructive',
-          onPress: () => {
-            haptic.tap();
-            deleteMutation.mutate(s.id);
-          },
-        },
-      ],
-    );
+    confirmAction(t.deleteStreetTitle, `"${s.name}" ${t.deleteStreetMsg}`, t.delete, () => {
+      haptic.tap();
+      deleteMutation.mutate(s.id);
+    }, true);
   };
 
-  const openNameModal = () => {
+  // ── Yangi ko'cha: nom → GPS yoki qo'lda ───────────────────────────────────
+  const openNewStreet = () => {
     setStreetName(suggestedName);
     setStartError(null);
-    setNameModal(true);
+    setSelectedId(null);
+    setNameModal({ mode: 'new' });
   };
 
   const beginRecording = async () => {
-    setNameModal(false);
+    setNameModal(null);
+    setReviewPath(null);
     const res = await rec.start(mahallaId!);
     if (!res.ok) {
       setStartError(res.error ?? 'Xatolik');
       return;
     }
     haptic.press();
+  };
+
+  const beginManual = () => {
+    setNameModal(null);
+    setSelectedId(null);
+    setHistory(historyStart([]));
+    setAppendMode(true);
+    setActionError(null);
+    setEditor({ kind: 'new', name: streetName.trim() || suggestedName });
   };
 
   const finishRecording = async () => {
@@ -161,8 +307,107 @@ function MappingScreen() {
 
   const redraw = async () => {
     await rec.discard();
-    openNameModal();
+    setReviewPath(null);
+    openNewStreet();
   };
+
+  // ── Tahrirlovchini ochish ─────────────────────────────────────────────────
+  const editStreetLine = (s: ServiceStreet) => {
+    setHistory(historyStart(s.coordinates ?? []));
+    setAppendMode(false);
+    setActionError(null);
+    setEditor({ kind: 'street', streetId: s.id });
+  };
+
+  const editReviewLine = () => {
+    setHistory(historyStart(reviewPath ?? rec.toLineString()));
+    setAppendMode(false);
+    setActionError(null);
+    setEditor({ kind: 'review' });
+  };
+
+  const onEditChange = useCallback((path: LngLat[]) => {
+    setHistory((h) => historyPush(h, path));
+  }, []);
+
+  const saveEditor = (status: 'draft' | 'submitted' = 'submitted') => {
+    if (!editor) return;
+    const path = history.path;
+    if (!isSavablePath(path)) {
+      setActionError(t.needTwoPoints);
+      return;
+    }
+    if (editor.kind === 'review') {
+      setReviewPath(path);
+      closeEditor();
+      return;
+    }
+    if (editor.kind === 'street') {
+      if (!dirty) {
+        closeEditor();
+        return;
+      }
+      updateMutation.mutate(
+        { id: editor.streetId, patch: { coordinates: path } },
+        { onSuccess: () => closeEditor() },
+      );
+      return;
+    }
+    createMutation.mutate({ name: editor.name, coordinates: path, status });
+  };
+
+  const openRename = (s: ServiceStreet) => {
+    setRenameValue(s.name);
+    setActionError(null);
+    setNameModal({ mode: 'rename', streetId: s.id });
+  };
+
+  const saveRename = () => {
+    if (nameModal?.mode !== 'rename') return;
+    const name = renameValue.trim();
+    if (!name) return;
+    const id = nameModal.streetId;
+    setNameModal(null);
+    updateMutation.mutate({ id, patch: { name } });
+  };
+
+  // ── Xarita holati ─────────────────────────────────────────────────────────
+  const editingStreetId = editor?.kind === 'street' ? editor.streetId : null;
+  const mapSaved = useMemo(
+    () => (streets ?? []).filter((s) => s.id !== editingStreetId),
+    [streets, editingStreetId],
+  );
+  const mapLive = useMemo(() => {
+    if (phase === 'recording') return rec.coordinates;
+    if (phase === 'review') return reviewPath ? toLatLngs(reviewPath) : rec.coordinates;
+    return EMPTY;
+  }, [phase, rec.coordinates, reviewPath]);
+  const mapEdit = useMemo(
+    () => (editing ? { path: history.path, append: appendMode } : null),
+    [editing, history.path, appendMode],
+  );
+  // Ko'cha tanlanganda / tahrirlovchi ochilganda xarita o'sha chiziqqa yaqinlashadi.
+  const fitKey = editing
+    ? `edit:${editor?.kind}:${editingStreetId ?? ''}`
+    : selected ? `sel:${selected.id}` : 'all';
+  const focus = useMemo(() => {
+    if (editing) return history.path.length >= 2 ? history.path : null;
+    return selected?.coordinates ?? null;
+    // Faqat fitKey o'zgarganda ishlatiladi — har nuqta o'zgarishida qayta moslanmaydi.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitKey]);
+  const onSavedPress = useCallback(
+    (id: string) => {
+      if (phase !== 'idle' && phase !== 'detail') return;
+      haptic.tap();
+      setActionError(null);
+      setSelectedId(id);
+    },
+    [phase],
+  );
+
+  const editLength = lineLengthMeters(history.path);
+  const busy = updateMutation.isPending || createMutation.isPending;
 
   return (
     <View className="flex-1 bg-canvas">
@@ -170,19 +415,27 @@ function MappingScreen() {
       <View className="absolute inset-0">
         <MapCanvas
           center={center}
-          live={rec.coordinates}
-          saved={streets ?? []}
+          live={mapLive}
+          saved={mapSaved}
           boundary={mahalla?.boundary ?? []}
           follow={phase === 'recording'}
+          onSavedPress={phase === 'idle' || phase === 'detail' ? onSavedPress : undefined}
+          selectedId={phase === 'detail' ? selectedId : null}
+          edit={mapEdit}
+          onEditChange={onEditChange}
+          fitKey={fitKey}
+          focus={focus}
+          fitPadding={{ top: insets.top + 120, right: 40, bottom: 360, left: 40 }}
         />
       </View>
 
       {/* Peripheral "recording" cue — a pulsing red frame while driving. */}
+      <Stack.Screen options={{ gestureEnabled: !recording && !editing }} />
       {phase === 'recording' && <RecordingFrame />}
 
       {/* TOP overlay: identity + status */}
-      <View style={{ paddingTop: insets.top + 8 }} className="px-4">
-        <View className="flex-row items-start justify-between">
+      <View style={{ paddingTop: insets.top + 8 }} className="px-4" pointerEvents="box-none">
+        <View className="flex-row items-start justify-between" pointerEvents="box-none">
           <View
             className="max-w-[74%] rounded-card bg-card/95 px-4 py-3"
             style={{ shadowColor: '#0A1F14', shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 4 }}
@@ -209,9 +462,16 @@ function MappingScreen() {
           </View>
 
           <Pressable
-            onPress={() => (phase === 'recording' ? undefined : router.back())}
-            disabled={phase === 'recording'}
-            className={`h-11 w-11 items-center justify-center rounded-full bg-card/95 ${phase === 'recording' ? 'opacity-40' : 'active:opacity-70'}`}
+            accessibilityRole="button"
+            accessibilityLabel={editing || selected ? t.cancel : t.back}
+            onPress={() => {
+              if (recording) return;
+              if (editing) leaveEditor();
+              else if (selected) setSelectedId(null);
+              else router.back();
+            }}
+            disabled={recording}
+            className={`h-11 w-11 items-center justify-center rounded-full bg-card/95 ${recording ? 'opacity-40' : 'active:opacity-70'}`}
             style={{ shadowColor: '#0A1F14', shadowOpacity: 0.12, shadowRadius: 8, elevation: 3 }}
           >
             <Ionicons name="close" size={22} color={colors.ink} />
@@ -219,20 +479,22 @@ function MappingScreen() {
         </View>
 
         {/* GPS quality + connectivity chips */}
-        <View className="mt-2 flex-row gap-2">
-          <GpsChip accuracy={rec.lastAccuracy} weak={rec.weakGps} recording={phase === 'recording'} />
-          {phase === 'recording' && !rec.online && (
-            <StatusChip icon="cloud-offline" text={t.offline} tone="record" />
-          )}
-          {rec.syncing && <StatusChip icon="sync" text={t.syncing} tone="primary" />}
-        </View>
+        {!editing ? (
+          <View className="mt-2 flex-row gap-2" pointerEvents="none">
+            <GpsChip accuracy={rec.lastAccuracy} weak={rec.weakGps} recording={phase === 'recording'} />
+            {phase === 'recording' && !rec.online && (
+              <StatusChip icon="cloud-offline" text={t.offline} tone="record" />
+            )}
+            {rec.syncing && <StatusChip icon="sync" text={t.syncing} tone="primary" />}
+          </View>
+        ) : null}
       </View>
 
       {/* BOTTOM sheet */}
       <View
         className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-card px-5 pt-4"
         style={{
-          paddingBottom: insets.bottom + 16,
+          paddingBottom: (keyboard > 0 ? keyboard : insets.bottom) + 16,
           shadowColor: '#0A1F14',
           shadowOpacity: 0.15,
           shadowRadius: 20,
@@ -253,7 +515,7 @@ function MappingScreen() {
                   <StatBlock label={t.approved} value={String(approvedCount)} />
                 </View>
 
-                {/* Chizilgan ko'chalar ro'yxati + o'chirish */}
+                {/* Chizilgan ko'chalar ro'yxati — bosilsa: tanlash / tahrirlash */}
                 <View className="mb-3 flex-row items-center justify-between">
                   <Text className="text-[12px] font-semibold uppercase tracking-wider text-muted">
                     {t.drawnStreets}
@@ -267,9 +529,9 @@ function MappingScreen() {
                     <StreetRow
                       key={s.id}
                       street={s}
-                      canDelete={canRecord}
-                      onDelete={() => confirmDelete(s)}
-                      deleting={deleteMutation.isPending && deleteMutation.variables === s.id}
+                      editable={canEditStreet(user, s)}
+                      mine={!!user && s.createdBy === user.id}
+                      onPress={() => onSavedPress(s.id)}
                     />
                   ))}
                 </ScrollView>
@@ -292,7 +554,7 @@ function MappingScreen() {
             ) : null}
             <View className="mt-2">
               {canRecord ? (
-                <Button label={t.newStreet} onPress={openNameModal} />
+                <Button label={t.newStreet} onPress={openNewStreet} />
               ) : (
                 <View className="flex-row items-center justify-center rounded-field border border-line bg-canvas px-4 py-3.5">
                   <Ionicons name="eye-outline" size={16} color={colors.muted} />
@@ -300,6 +562,103 @@ function MappingScreen() {
                 </View>
               )}
             </View>
+          </>
+        )}
+
+        {phase === 'detail' && selected && (
+          <StreetDetail
+            street={selected}
+            editable={canEditStreet(user, selected)}
+            mine={!!user && selected.createdBy === user.id}
+            busy={busy || deleteMutation.isPending}
+            error={actionError}
+            onRename={() => openRename(selected)}
+            onEditLine={() => editStreetLine(selected)}
+            onSubmit={() => updateMutation.mutate({ id: selected.id, patch: { status: 'submitted' } })}
+            onToDraft={() => updateMutation.mutate({ id: selected.id, patch: { status: 'draft' } })}
+            onDelete={() => confirmDelete(selected)}
+            onClose={() => setSelectedId(null)}
+          />
+        )}
+
+        {phase === 'edit' && editor && (
+          <>
+            <View className="mb-2 flex-row items-center">
+              <View className="mr-2.5 h-9 w-9 items-center justify-center rounded-full" style={{ backgroundColor: '#FFF6CC' }}>
+                <Ionicons name={appendMode ? 'add-circle' : 'create'} size={20} color="#9A7A00" />
+              </View>
+              <View className="flex-1">
+                <Text className="text-[15px] font-black text-ink" numberOfLines={1}>
+                  {editor.kind === 'new' ? `${t.editorNewTitle}: ${editor.name}` : t.editorTitle}
+                </Text>
+                <Text className="text-[12px] font-semibold text-muted" style={{ fontVariant: ['tabular-nums'] }}>
+                  {fmtDistance(editLength)} · {history.path.length} {t.pointsShort}
+                </Text>
+              </View>
+            </View>
+            <Text className="mb-3 text-[13px] leading-[19px] text-body">
+              {appendMode ? t.editorHintAdd : t.editorHintEdit}
+            </Text>
+
+            {/* Asboblar */}
+            <View className="mb-3 flex-row gap-2">
+              <ToolButton
+                icon="add-circle-outline"
+                label={t.addPoints}
+                active={appendMode}
+                onPress={() => setAppendMode((v) => !v)}
+              />
+              <ToolButton
+                icon="arrow-undo"
+                label={t.undo}
+                disabled={history.past.length === 0}
+                onPress={() => setHistory((h) => historyUndo(h))}
+              />
+              <ToolButton
+                icon="swap-horizontal"
+                label={t.reverse}
+                disabled={history.path.length < 2}
+                onPress={() => setHistory((h) => historyPush(h, reversePath(h.path)))}
+              />
+              <ToolButton
+                icon="trash-outline"
+                label={t.clearLine}
+                tone="record"
+                disabled={history.path.length === 0}
+                onPress={() => {
+                  setHistory((h) => historyPush(h, []));
+                  setAppendMode(true);
+                }}
+              />
+            </View>
+
+            {actionError ? (
+              <Text accessibilityRole="alert" className="mb-2 text-center text-[13px] font-semibold text-record">{actionError}</Text>
+            ) : null}
+
+            {editor.kind === 'new' ? (
+              <View className="flex-row gap-2.5">
+                <View className="flex-1">
+                  <Button label={t.saveDraft} variant="ghost" onPress={() => saveEditor('draft')} disabled={busy} />
+                </View>
+                <View className="flex-[1.4]">
+                  <Button label={t.saveAndSend} onPress={() => saveEditor('submitted')} loading={busy} />
+                </View>
+              </View>
+            ) : (
+              <View className="flex-row gap-2.5">
+                <View className="flex-1">
+                  <Button label={t.cancel} variant="ghost" onPress={leaveEditor} disabled={busy} />
+                </View>
+                <View className="flex-[1.4]">
+                  <Button
+                    label={editor.kind === 'review' ? t.editorDone : t.save}
+                    onPress={() => saveEditor()}
+                    loading={busy}
+                  />
+                </View>
+              </View>
+            )}
           </>
         )}
 
@@ -373,9 +732,20 @@ function MappingScreen() {
               <View className="flex-1">
                 <Text className="text-[15px] font-black text-ink">{t.drawingDone}</Text>
                 <Text className="text-[12px] text-muted">
-                  {fmtDistance(rec.distanceMeters)} · {fmtDuration(rec.durationSeconds)} · {rec.pointCount} {t.points}
+                  {reviewPath
+                    ? `${fmtDistance(lineLengthMeters(reviewPath))} · ${reviewPath.length} ${t.pointsShort}`
+                    : `${fmtDistance(rec.distanceMeters)} · ${fmtDuration(rec.durationSeconds)} · ${rec.pointCount} ${t.points}`}
                 </Text>
               </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.editLine}
+                onPress={editReviewLine}
+                className="h-11 flex-row items-center rounded-pill border border-line bg-canvas px-3 active:opacity-70"
+              >
+                <Ionicons name="create-outline" size={16} color={colors.primary} />
+                <Text className="ml-1.5 text-[13px] font-extrabold text-primary">{t.editLine}</Text>
+              </Pressable>
             </View>
             <Text className="mb-1 text-[12px] font-semibold uppercase tracking-wider text-muted">
               {t.streetName}
@@ -385,20 +755,31 @@ function MappingScreen() {
               onChangeText={setStreetName}
               placeholder={suggestedName}
               placeholderTextColor={colors.muted}
+              returnKeyType="done"
               className="mb-4 h-14 rounded-field border border-line bg-canvas px-4 text-[16px] font-semibold text-ink"
             />
             {saveMutation.isError ? (
               <Text className="mb-2 text-center text-[13px] text-record">{t.saveFailed}</Text>
             ) : null}
-            <View className="flex-row gap-3">
+            <View className="mb-2.5">
+              <Button
+                label={t.saveAndSend}
+                onPress={() => saveMutation.mutate('submitted')}
+                loading={saveMutation.isPending && saveMutation.variables === 'submitted'}
+                disabled={saveMutation.isPending}
+              />
+            </View>
+            <View className="flex-row gap-2.5">
               <View className="flex-1">
                 <Button label={t.redraw} variant="ghost" onPress={redraw} disabled={saveMutation.isPending} />
               </View>
-              <View className="flex-[1.4]">
+              <View className="flex-1">
                 <Button
-                  label={t.saveAndSend}
-                  onPress={() => saveMutation.mutate()}
-                  loading={saveMutation.isPending}
+                  label={t.saveDraft}
+                  variant="ghost"
+                  onPress={() => saveMutation.mutate('draft')}
+                  loading={saveMutation.isPending && saveMutation.variables === 'draft'}
+                  disabled={saveMutation.isPending}
                 />
               </View>
             </View>
@@ -406,85 +787,279 @@ function MappingScreen() {
         )}
       </View>
 
-      {/* NAME + START modal */}
-      <Modal visible={nameModal} transparent animationType="slide" onRequestClose={() => setNameModal(false)}>
-        <View className="flex-1 justify-end bg-black/40">
-          <View
-            className="rounded-t-3xl bg-card px-5 pt-5"
-            style={{ paddingBottom: insets.bottom + 20 }}
-          >
-            <View className="mb-4 h-1.5 w-12 self-center rounded-full bg-line" />
-            <Text className="mb-1 text-[20px] font-black text-ink">{t.newStreet.replace('+ ', '')}</Text>
-            <Text className="mb-4 text-[13px] text-muted">{mahalla?.nomi ?? ''}</Text>
+      {/* NEW STREET: nom + qanday chizish */}
+      <KeyboardSafeModal visible={nameModal?.mode === 'new'} onClose={() => setNameModal(null)}>
+        <Text className="mb-1 text-[20px] font-black text-ink">{t.newStreet.replace('+ ', '')}</Text>
+        <Text className="mb-4 text-[13px] text-muted">{mahalla?.nomi ?? ''}</Text>
 
-            <Text className="mb-1 text-[12px] font-semibold uppercase tracking-wider text-muted">
-              {t.streetName}
-            </Text>
-            <TextInput
-              value={streetName}
-              onChangeText={setStreetName}
-              placeholder={suggestedName}
-              placeholderTextColor={colors.muted}
-              autoFocus
-              className="mb-5 h-14 rounded-field border border-line bg-canvas px-4 text-[16px] font-semibold text-ink"
-            />
-            <View className="flex-row gap-3">
-              <View className="flex-1">
-                <Button label={t.cancel} variant="ghost" onPress={() => setNameModal(false)} />
-              </View>
-              <View className="flex-[1.4]">
-                <Button label={t.startDrawing} onPress={beginRecording} />
-              </View>
-            </View>
+        <Text className="mb-1 text-[12px] font-semibold uppercase tracking-wider text-muted">
+          {t.streetName}
+        </Text>
+        <TextInput
+          value={streetName}
+          onChangeText={setStreetName}
+          placeholder={suggestedName}
+          placeholderTextColor={colors.muted}
+          autoFocus
+          returnKeyType="done"
+          className="mb-5 h-14 rounded-field border border-line bg-canvas px-4 text-[16px] font-semibold text-ink"
+        />
+        <Text className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-muted">{t.howToDraw}</Text>
+        <ModeOption icon="navigate" title={t.drawByGps} hint={t.drawByGpsHint} onPress={beginRecording} primary />
+        <ModeOption icon="hand-left-outline" title={t.drawByHand} hint={t.drawByHandHint} onPress={beginManual} />
+        <View className="mt-2">
+          <Button label={t.cancel} variant="ghost" onPress={() => setNameModal(null)} />
+        </View>
+      </KeyboardSafeModal>
+
+      {/* RENAME */}
+      <KeyboardSafeModal visible={nameModal?.mode === 'rename'} onClose={() => setNameModal(null)}>
+        <Text className="mb-4 text-[20px] font-black text-ink">{t.rename}</Text>
+        <Text className="mb-1 text-[12px] font-semibold uppercase tracking-wider text-muted">
+          {t.streetName}
+        </Text>
+        <TextInput
+          value={renameValue}
+          onChangeText={setRenameValue}
+          autoFocus
+          maxLength={160}
+          returnKeyType="done"
+          onSubmitEditing={saveRename}
+          className="mb-5 h-14 rounded-field border border-line bg-canvas px-4 text-[16px] font-semibold text-ink"
+        />
+        <View className="flex-row gap-3">
+          <View className="flex-1">
+            <Button label={t.cancel} variant="ghost" onPress={() => setNameModal(null)} />
+          </View>
+          <View className="flex-[1.4]">
+            <Button label={t.save} onPress={saveRename} disabled={!renameValue.trim()} />
           </View>
         </View>
-      </Modal>
+      </KeyboardSafeModal>
     </View>
   );
 }
 
 function StreetRow({
   street,
-  onDelete,
-  deleting,
-  canDelete,
+  editable,
+  mine,
+  onPress,
 }: {
   street: ServiceStreet;
-  onDelete: () => void;
-  deleting: boolean;
-  canDelete: boolean;
+  editable: boolean;
+  mine: boolean;
+  onPress: () => void;
 }) {
-  const approved = street.status === 'approved';
-  const dotColor = approved ? colors.primary : colors.amber;
-  // O'chirish faqat: mapping:edit bor + ko'cha hali tasdiqlanmagan. Aks holda
-  // (tasdiqlangan YOKI faqat-ko'rish) — qulf ikonkasi (read-only).
-  const showDelete = canDelete && !approved;
+  const dotColor = STATUS_COLOR[street.status] ?? colors.amber;
   return (
-    <View className="mb-2 flex-row items-center rounded-field border border-line bg-canvas px-3 py-2.5">
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${street.name}, ${STATUS_LABEL[street.status] ?? street.status}`}
+      onPress={onPress}
+      className="mb-2 flex-row items-center rounded-field border border-line bg-canvas px-3 py-2.5 active:opacity-80"
+    >
       <View style={{ backgroundColor: dotColor }} className="mr-2.5 h-2.5 w-2.5 rounded-full" />
       <View className="flex-1">
         <Text className="text-[14px] font-bold text-ink" numberOfLines={1}>
           {street.name}
         </Text>
-        <Text className="text-[12px] text-muted">
-          {fmtDistance(street.lengthMeters)}
-          {approved ? ` · ${t.approved}` : ''}
+        <Text className="text-[12px] text-muted" numberOfLines={1}>
+          {fmtDistance(street.lengthMeters)} · {STATUS_LABEL[street.status] ?? street.status}
+          {mine ? ` · ${t.ofMine}` : ''}
         </Text>
       </View>
-      {showDelete ? (
-        <Pressable
-          onPress={onDelete}
-          disabled={deleting}
-          className={`h-9 w-9 items-center justify-center rounded-full ${deleting ? 'opacity-40' : 'active:bg-recordSoft'}`}
-        >
-          <Ionicons name="trash-outline" size={18} color={colors.record} />
-        </Pressable>
+      <Ionicons name={editable ? 'chevron-forward' : 'lock-closed'} size={editable ? 18 : 15} color={colors.muted} />
+    </Pressable>
+  );
+}
+
+function StreetDetail({
+  street,
+  editable,
+  mine,
+  busy,
+  error,
+  onRename,
+  onEditLine,
+  onSubmit,
+  onToDraft,
+  onDelete,
+  onClose,
+}: {
+  street: ServiceStreet;
+  editable: boolean;
+  mine: boolean;
+  busy: boolean;
+  error: string | null;
+  onRename: () => void;
+  onEditLine: () => void;
+  onSubmit: () => void;
+  onToDraft: () => void;
+  onDelete: () => void;
+  onClose: () => void;
+}) {
+  const color = STATUS_COLOR[street.status] ?? colors.amber;
+  return (
+    <>
+      <View className="mb-3 h-1.5 w-12 self-center rounded-full bg-line" />
+      <View className="mb-3 flex-row items-start">
+        <View className="mr-3 mt-1 h-3 w-3 rounded-full" style={{ backgroundColor: color }} />
+        <View className="flex-1">
+          <Text className="text-[18px] font-black text-ink" numberOfLines={2}>{street.name}</Text>
+          <Text className="mt-0.5 text-[13px] font-semibold text-muted">
+            {fmtDistance(street.lengthMeters)} · {(street.coordinates ?? []).length} {t.pointsShort}
+            {mine ? ` · ${t.ofMine}` : ''}
+          </Text>
+        </View>
+        <View className="rounded-pill px-2.5 py-1" style={{ backgroundColor: `${color}22` }}>
+          <Text className="text-[12px] font-extrabold" style={{ color }}>{STATUS_LABEL[street.status] ?? street.status}</Text>
+        </View>
+      </View>
+
+      {street.status === 'rejected' && editable ? (
+        <View className="mb-3 flex-row items-start rounded-field bg-recordSoft px-3 py-2.5">
+          <Ionicons name="alert-circle" size={16} color={colors.record} />
+          <Text className="ml-2 flex-1 text-[13px] leading-[18px] text-record">{t.rejectedHint}</Text>
+        </View>
+      ) : null}
+
+      {editable ? (
+        <>
+          <View className="mb-2.5 flex-row gap-2.5">
+            <ActionTile icon="text" label={t.rename} onPress={onRename} disabled={busy} />
+            <ActionTile icon="git-branch-outline" label={t.editLine} onPress={onEditLine} disabled={busy} />
+          </View>
+          <View className="mb-2.5 flex-row gap-2.5">
+            {street.status === 'draft' || street.status === 'rejected' ? (
+              <ActionTile icon="send" label={t.sendForReview} onPress={onSubmit} disabled={busy} accent />
+            ) : street.status === 'submitted' ? (
+              <ActionTile icon="document-outline" label={t.backToDraft} onPress={onToDraft} disabled={busy} />
+            ) : null}
+            <ActionTile icon="trash-outline" label={t.delete} onPress={onDelete} disabled={busy} danger />
+          </View>
+        </>
       ) : (
-        <View className="h-9 w-9 items-center justify-center">
+        <View className="mb-3 flex-row items-start rounded-field border border-line bg-canvas px-3 py-3">
           <Ionicons name="lock-closed" size={16} color={colors.muted} />
+          <Text className="ml-2 flex-1 text-[13px] leading-[18px] text-body">
+            {street.status === 'approved' ? t.lockedApproved : t.lockedForeign}
+          </Text>
         </View>
       )}
-    </View>
+
+      {error ? (
+        <Text accessibilityRole="alert" className="mb-2 text-center text-[13px] font-semibold text-record">{error}</Text>
+      ) : null}
+      <Button label={t.back} variant="ghost" onPress={onClose} />
+    </>
+  );
+}
+
+function ActionTile({
+  icon,
+  label,
+  onPress,
+  disabled,
+  accent,
+  danger,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  accent?: boolean;
+  danger?: boolean;
+}) {
+  const fg = danger ? colors.record : colors.primary;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      className={`min-h-[56px] flex-1 flex-row items-center rounded-field border px-3 py-2.5 ${
+        danger ? 'border-record/40 bg-recordSoft' : accent ? 'border-primary bg-primarySoft' : 'border-line bg-canvas'
+      } ${disabled ? 'opacity-50' : 'active:opacity-80'}`}
+    >
+      <Ionicons name={icon} size={20} color={fg} />
+      <Text className="ml-2 flex-1 text-[14px] font-extrabold" style={{ color: danger ? colors.record : colors.ink }} numberOfLines={2}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function ToolButton({
+  icon,
+  label,
+  onPress,
+  active,
+  disabled,
+  tone,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  active?: boolean;
+  disabled?: boolean;
+  tone?: 'record';
+}) {
+  const fg = active ? colors.white : tone === 'record' ? colors.record : colors.ink;
+  return (
+    <Pressable
+      accessibilityRole={active !== undefined ? 'switch' : 'button'}
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled, checked: active }}
+      disabled={disabled}
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
+      className={`min-h-[60px] flex-1 items-center justify-center rounded-field border px-1 py-2 ${
+        active ? 'border-primary bg-primary' : 'border-line bg-canvas'
+      } ${disabled ? 'opacity-40' : 'active:opacity-80'}`}
+    >
+      <Ionicons name={icon} size={20} color={fg} />
+      <Text className="mt-1 text-center text-[11px] font-bold" style={{ color: fg }} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function ModeOption({
+  icon,
+  title,
+  hint,
+  onPress,
+  primary,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  hint: string;
+  onPress: () => void;
+  primary?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${hint}`}
+      onPress={onPress}
+      className={`mb-2.5 min-h-[68px] flex-row items-center rounded-field border px-4 py-3 active:opacity-80 ${
+        primary ? 'border-primary bg-primarySoft' : 'border-line bg-canvas'
+      }`}
+    >
+      <View className={`mr-3 h-10 w-10 items-center justify-center rounded-full ${primary ? 'bg-primary' : 'bg-card'}`}>
+        <Ionicons name={icon} size={20} color={primary ? colors.white : colors.primary} />
+      </View>
+      <View className="flex-1">
+        <Text className="text-[15px] font-black text-ink">{title}</Text>
+        <Text className="mt-0.5 text-[12px] leading-[17px] text-muted">{hint}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+    </Pressable>
   );
 }
 
