@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
@@ -7,13 +7,13 @@ import { useQuery } from '@tanstack/react-query';
 import { driverKeys, fetchMahallaMap } from '@/api/driver';
 import type { LatLng } from '@/api/mapping';
 import { MapCanvas } from '@/components/MapCanvas';
-import { AppBar, BottomPanel, Chip, DButton, Metric, StateView } from '@/components/drv';
+import { AppBar, BottomPanel, Chip, DButton, Metric, PillButton, StateView } from '@/components/drv';
 import { useAuth } from '@/lib/auth';
 import { useShift } from '@/lib/use-shift';
 import { openSessionScreen, useActiveSession } from '@/lib/use-session';
 import { useMyLocation } from '@/lib/use-my-location';
 import { fmtKm } from '@/lib/format';
-import { DEFAULT_CENTER, drv, drvShadow } from '@/theme/tokens';
+import { DEFAULT_CENTER, drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
 
 /** DRV-03 — topshiriq tafsilotlari: mahalla chegarasi + xizmat ko'chalari +
@@ -96,15 +96,13 @@ export default function AssignmentDetails() {
               me={me}
               fitKey={`${mahallaId}:${recenter}`}
             />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.recenter}
+            <PillButton
+              icon="locate"
+              label={t.recenterShort}
+              hint={t.recenter}
               onPress={() => setRecenter((n) => n + 1)}
-              className="absolute right-3.5 h-12 w-12 items-center justify-center rounded-full bg-white active:opacity-80"
-              style={[{ bottom: 36 }, drvShadow.md]}
-            >
-              <Ionicons name="locate" size={24} color={drv.ink} />
-            </Pressable>
+              style={{ position: 'absolute', right: 14, bottom: 36 }}
+            />
           </>
         )}
       </View>

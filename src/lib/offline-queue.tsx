@@ -19,6 +19,8 @@ interface QueueState {
   enqueueWithError: (action: QueueInput) => Promise<EnqueueOutcome>;
   flushNow: () => Promise<void>;
   retryFailed: () => Promise<void>;
+  /** Yuborilmagan (rad etilgan) amallarni o'chiradi. */
+  discardFailed: () => Promise<void>;
   /** Navbatda (hali yuborilmagan) shu sessiyaning amallari bormi — joriy
    *  holatdan o'qiladi (await'dan keyin ham eskirmaydi). */
   hasPendingForSession: (sessionId: string) => boolean;
@@ -91,6 +93,7 @@ export function OfflineQueueProvider({ children }: { children: React.ReactNode }
     enqueueWithError: (action) => store.enqueueWithError(action),
     flushNow: () => store.flush(),
     retryFailed: () => store.retryFailed(),
+    discardFailed: () => store.discardFailed(),
     hasPendingForSession: (sessionId) => store.snapshot.queue.some(
       (a) => (a.kind === 'session.street' || a.kind === 'session.landfill') && a.payload.sessionId === sessionId,
     ),

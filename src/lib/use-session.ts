@@ -12,6 +12,8 @@ import {
 } from '@/api/session';
 import { useOfflineQueue, type EnqueueResult, type QueuedAction } from './offline-queue';
 import { canSkipGeometry, mergeGeometry } from './session-geometry';
+import { useOfflineCopy } from './offline-copy';
+import { quickPosition } from './quick-position';
 
 const NEXT_PHASE: Record<LandfillAction, SessionPhase> = {
   depart: 'to_landfill',
@@ -92,6 +94,9 @@ export function useActiveSession(plate: string, opts?: { poll?: boolean }) {
     refetchIntervalInBackground: false,
   });
 
+  // Ilova internetsiz qayta ochilganda ham oxirgi ma'lum sessiya ko'rinadi.
+  useOfflineCopy(sessionKeys.active(plate), plate ? `session:${plate}` : null, query.data, query.dataUpdatedAt);
+
   const session = useMemo(() => overlay(query.data ?? null, actions), [query.data, actions]);
   const dumped = !!session && session.phase === 'at_landfill' && !!session.dumpedThisVisit;
 
@@ -99,10 +104,17 @@ export function useActiveSession(plate: string, opts?: { poll?: boolean }) {
     async (action: LandfillAction, landfillId?: string): Promise<ActOutcome> => {
       if (!session) return { result: 'failed', message: null };
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      // "To'kildi" faqat chiqindixonada hisoblanadi: server mashina GPS'i yoki
+      // shu nuqtani (bosilgan paytdagi telefon joylashuvi) zona bilan solishtiradi.
+      const at = action === 'dumped' ? await quickPosition() : null;
       const out = await enqueueWithError({
         kind: 'session.landfill',
         plate,
-        payload: { plate, sessionId: session.id, action, ...(landfillId ? { landfillId } : {}) },
+        payload: {
+          plate, sessionId: session.id, action,
+          ...(landfillId ? { landfillId } : {}),
+          ...(at ? { lat: at.lat, lng: at.lng } : {}),
+        },
       });
       return { result: out.result, message: out.error ? serverMessage(out.error) : null };
     },

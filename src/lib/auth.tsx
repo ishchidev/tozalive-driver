@@ -7,8 +7,8 @@ import React, {
   useState,
 } from 'react';
 import { AppState } from 'react-native';
-import { api, setUnauthorizedHandler } from './api';
-import { clearToken, getToken, setToken } from './secure-token';
+import { api, refreshSession, setRefreshedHandler, setUnauthorizedHandler } from './api';
+import { clearToken, getRefreshToken, getToken, setRefreshToken, setToken } from './secure-token';
 import { queryClient } from './query-client';
 
 import { userFromToken, type AuthUser } from './auth-token';
@@ -50,16 +50,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(null);
       queryClient.clear();
     });
+    setRefreshedHandler((token) => {
+      const next = userFromToken(token);
+      if (next) setUser(next);
+    });
     (async () => {
       const token = await getToken();
       if (token) {
-        const restored = userFromToken(token);
+        // Access token tugagan, lekin refresh token bor — haydovchi ichkarida
+        // qoladi; birinchi so'rov tokenni o'zi yangilaydi (internetsiz ham ochiladi).
+        const restored =
+          userFromToken(token) ?? ((await getRefreshToken()) ? userFromToken(token, true) : null);
         if (restored) setUser(restored);
         else await clearToken();
       }
       setReady(true);
     })();
-    return () => setUnauthorizedHandler(null);
+    return () => {
+      setUnauthorizedHandler(null);
+      setRefreshedHandler(null);
+    };
   }, []);
 
   const signIn = useCallback(async (login: string, password: string) => {
@@ -69,11 +79,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       : { username: login.trim(), password };
     const res = await api.post('/auth/login', body);
     const token: string | undefined = res.data?.accessToken;
+    const refreshToken: string | undefined = res.data?.refreshToken;
     if (!token) throw new Error('no token');
     const next = userFromToken(token);
     if (!next) throw new Error('bad token');
     queryClient.clear();
+    await clearToken();
     await setToken(token);
+    if (refreshToken) await setRefreshToken(refreshToken);
     setUser(next);
   }, []);
 
@@ -82,7 +95,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     const checkExpiry = async () => {
       const token = await getToken();
-      if (active && (!token || !userFromToken(token))) await signOut();
+      if (!active) return;
+      if (!token) {
+        await signOut();
+        return;
+      }
+      if (userFromToken(token)) return;
+      // Muddati tugadi: avval jimgina yangilanadi; faqat server rad etsa chiqariladi.
+      const result = await refreshSession();
+      if (active && result === 'rejected') await signOut();
     };
     const timer = setInterval(() => void checkExpiry(), 30000);
     const sub = AppState.addEventListener('change', (state) => { if (state === 'active') void checkExpiry(); });

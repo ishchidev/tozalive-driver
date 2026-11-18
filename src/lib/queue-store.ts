@@ -26,9 +26,20 @@ const isSession = (kind: QueuedAction['kind']) => kind === 'session.street' || k
 const isCompletion = (kind: QueuedAction['kind']) => kind === 'completion.mark' || kind === 'completion.undo';
 /** Jonli bosishda server rad etsa xatosi chaqiruvchiga qaytariladigan amallar
  *  (navbatda o'lik yozuv bo'lib qolmaydi — foydalanuvchi sababini ko'radi). */
-const returnsLiveError = (kind: QueuedAction['kind']) => isSession(kind) || kind === 'report.create';
+const returnsLiveError = (kind: QueuedAction['kind']) =>
+  isSession(kind) || kind === 'report.create' || kind === 'completion.mark';
 
-export function serviceDate(now = new Date()): string {
+/** Server soati bilan farq (ms). Telefonda sana/vaqt noto'g'ri qo'yilgan
+ *  bo'lsa ham xizmat kuni to'g'ri chiqadi (api.ts `Date` sarlavhasidan oladi). */
+let clockOffsetMs = 0;
+/** Kichik farq (tarmoq kechikishi) e'tiborga olinmaydi. */
+const CLOCK_SKEW_MIN_MS = 5 * 60_000;
+export function setClockOffset(serverNowMs: number, deviceNowMs = Date.now()): void {
+  const diff = serverNowMs - deviceNowMs;
+  clockOffsetMs = Number.isFinite(diff) && Math.abs(diff) >= CLOCK_SKEW_MIN_MS ? diff : 0;
+}
+
+export function serviceDate(now = new Date(Date.now() + clockOffsetMs)): string {
   return new Date(now.getTime() + 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
@@ -170,6 +181,13 @@ export class OfflineQueueStore {
       return { queue: [...revived, ...state.queue], failed: [] };
     });
     await this.flush();
+  }
+
+  /** Server qabul qilmagan amallarni butunlay o'chiradi (haydovchi tasdiqlagach). */
+  async discardFailed(): Promise<void> {
+    await this.ready;
+    if (!this.deps.active()) return;
+    await this.commit((state) => ({ ...state, failed: [] }));
   }
 
   private release(id: string) {

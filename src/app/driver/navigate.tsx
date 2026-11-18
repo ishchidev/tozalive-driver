@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
@@ -18,6 +18,7 @@ import {
   MapCard,
   Metric,
   Sheet,
+  PillButton,
   StateView,
 } from '@/components/drv';
 import { useAuth } from '@/lib/auth';
@@ -29,6 +30,7 @@ import {
   clockAfter,
   etaMinutes,
   haversineKm,
+  metersToRings,
   pointInRings,
   ringsCenter,
   roadKm,
@@ -39,11 +41,13 @@ import {
   type Pt,
 } from '@/lib/geo';
 import { fmtKm } from '@/lib/format';
-import { DEFAULT_CENTER, drv, drvShadow } from '@/theme/tokens';
+import { DEFAULT_CENTER, drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
 
 /** Chegara bo'lmasa — markazdan shu radius ichida "hududga kirdi" deb olinadi. */
 const ARRIVE_RADIUS_KM = 0.3;
+/** Server bilan bir xil: chegaradan shu masofagacha ishni boshlash mumkin. */
+const ON_SITE_BUFFER_M = 150;
 
 export default function NavigateToArea() {
   const insets = useSafeAreaInsets();
@@ -67,7 +71,7 @@ export default function NavigateToArea() {
     refetchInterval: focused ? 10000 : false,
     refetchIntervalInBackground: false,
   });
-  const { me } = useMyLocation(focused);
+  const { me, blocked: gpsBlocked, fix: fixGps } = useMyLocation(focused);
 
   const boundary = useMemo(() => map.data?.mahalla.boundary ?? [], [map.data?.mahalla.boundary]);
   const name = stop?.mahallaName ?? map.data?.mahalla.nomi ?? '';
@@ -99,8 +103,12 @@ export default function NavigateToArea() {
     : boundary.length
       ? pointInRings(phonePt, boundary)
       : phoneKm != null && phoneKm <= ARRIVE_RADIUS_KM;
-  /** Telefon aniq hududdan tashqarida (chegara bor) — boshlash tugmasi xira. */
-  const awayFromArea = !!phonePt && boundary.length > 0 && !inside;
+  // Server chegaradan ON_SITE_BUFFER_M ichida ham boshlatadi (chegara ko'chasi,
+  // GPS xatosi) — tugma ham shu qoidaga amal qiladi, aks holda haydovchi
+  // joyida turib rad etiladi.
+  const awayM = phonePt && boundary.length ? metersToRings(phonePt, boundary) : null;
+  /** Telefon hududdan aniq uzoqda (chegara bor) — boshlash tugmasi xira. */
+  const awayFromArea = awayM != null && awayM > ON_SITE_BUFFER_M;
   /** Chegara bor, lekin telefon joylashuvi yo'q — GPS yoqish kerak. */
   const needPhoneGps = !phonePt && boundary.length > 0;
   const [awayNote, setAwayNote] = useState(false);
@@ -209,15 +217,13 @@ export default function NavigateToArea() {
           <GpsPill label={vehiclePt ? t.mapGpsLive : t.mapGpsNone} live={!!vehiclePt} />
         </View>
         {dest ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.openInGoogleMaps}
+          <PillButton
+            icon="navigate"
+            label={t.showRoute}
+            hint={t.openInGoogleMaps}
             onPress={openExternal}
-            className="absolute right-3.5 h-12 w-12 items-center justify-center rounded-full bg-white active:opacity-80"
-            style={[{ bottom: 36 }, drvShadow.md]}
-          >
-            <Ionicons name="navigate" size={20} color={drv.brand} />
-          </Pressable>
+            style={{ position: 'absolute', right: 14, bottom: 36 }}
+          />
         ) : null}
       </View>
 
@@ -242,6 +248,22 @@ export default function NavigateToArea() {
               {t.unmappedArea}
             </Text>
           </View>
+        ) : canEdit && gpsBlocked && !phonePt ? (
+          // Joylashuvsiz server ishni boshlatmaydi — sabab va bitta tuzatish tugmasi.
+          <View className="mt-3">
+            <View accessibilityRole="alert" className="mb-2.5 flex-row items-center rounded-dmd bg-warnSoft px-3.5 py-3">
+              <Ionicons name="location-outline" size={22} color={drv.warnInk} />
+              <Text className="ml-2.5 flex-1 font-m700 text-[15px] leading-[21px]" style={{ color: drv.warnInk }}>
+                {gpsBlocked === 'off' ? t.gpsOffNote : t.gpsPermissionNote}
+              </Text>
+            </View>
+            <DButton
+              label={gpsBlocked === 'off' ? t.gpsTurnOn : t.gpsAllow}
+              size="xl"
+              icon="location"
+              onPress={fixGps}
+            />
+          </View>
         ) : canEdit ? (
           <View className="mt-3">
             <DButton
@@ -260,10 +282,10 @@ export default function NavigateToArea() {
             />
             {awayFromArea && awayNote ? (
               <Text accessibilityRole="alert" className="mt-2 text-center font-m700 text-[15px] leading-[21px]" style={{ color: drv.dangerInk }}>
-                {t.notInAreaPrefix} {phoneKm != null ? `${fmtKm(roadKm(phoneKm))} km` : ''} {t.notInAreaSuffix}
+                {t.notInAreaPrefix} {awayM != null ? `${fmtKm(roadKm(awayM / 1000))} km` : ''} {t.notInAreaSuffix}
               </Text>
             ) : needPhoneGps ? (
-              <Text className="mt-2 text-center font-m600 text-[14px] leading-[20px] text-ink2">{t.needPhoneGps}</Text>
+              <Text className="mt-2 text-center font-m600 text-[14px] leading-[20px] text-ink2">{t.gettingLocation}</Text>
             ) : null}
           </View>
         ) : null}

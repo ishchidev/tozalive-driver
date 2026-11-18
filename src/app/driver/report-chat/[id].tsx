@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { randomUUID } from 'expo-crypto';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { isAxiosError } from 'axios';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -35,7 +36,9 @@ import { t } from '@/lib/i18n';
 
 /** Chat ochiq turganda yangi javoblarni tekshirish oralig'i. So'rov arzon
  *  (`after=` kursori, odatda bo'sh javob) — javob deyarli darhol ko'rinadi. */
-const POLL_MS = 2000;
+const POLL_MS = 4000;
+/** Yozilayotgan matn va yuborilmagan xabarlar — ekrandan chiqilsa ham yo'qolmaydi. */
+const UNSENT_KEY = 'driver_chat_unsent_v1';
 
 interface Pending {
   clientRequestId: string;
@@ -308,6 +311,50 @@ function ReportChatInner() {
     },
     [reportId, qc, chatKey, plate],
   );
+
+  // Saqlangan qoralama va yuborilmagan xabarlar: ochilganda tiklanadi va
+  // yuborilmaganlari o'zi qayta yuboriladi (clientRequestId bir xil — ikki
+  // marta yozilmaydi).
+  const unsentKey = `${UNSENT_KEY}:${reportId}`;
+  const [restored, setRestored] = useState(false);
+  const deliverRef = useRef(deliver);
+  useEffect(() => {
+    deliverRef.current = deliver;
+  });
+  useEffect(() => {
+    if (!reportId) return;
+    let active = true;
+    void (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(unsentKey);
+        const saved = raw ? (JSON.parse(raw) as { text?: unknown; pending?: unknown }) : null;
+        if (!active || !saved) return;
+        if (typeof saved.text === 'string' && saved.text) setText((cur) => cur || (saved.text as string));
+        const list = Array.isArray(saved.pending)
+          ? (saved.pending as Pending[]).filter((p) => p && typeof p.clientRequestId === 'string' && typeof p.body === 'string')
+          : [];
+        if (list.length) {
+          setPending((cur) => [...list.filter((p) => !cur.some((x) => x.clientRequestId === p.clientRequestId)), ...cur]);
+          for (const item of list) void deliverRef.current(item);
+        }
+      } catch {
+        // Buzilgan nusxa — bo'sh boshlanadi.
+      } finally {
+        if (active) setRestored(true);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [reportId, unsentKey]);
+  useEffect(() => {
+    if (!restored) return;
+    const empty = !text && pending.length === 0;
+    void (empty
+      ? AsyncStorage.removeItem(unsentKey)
+      : AsyncStorage.setItem(unsentKey, JSON.stringify({ text, pending }))
+    ).catch(() => {});
+  }, [restored, text, pending, unsentKey]);
 
   const onSend = () => {
     const body = text.trim();

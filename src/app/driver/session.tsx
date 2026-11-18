@@ -13,6 +13,7 @@ import {
   httpStatus,
   serverMessage,
   sessionKeys,
+  type FinishReason,
   type WorkSession,
 } from '@/api/session';
 import type { LngLat } from '@/api/mapping';
@@ -28,6 +29,7 @@ import {
   PopIcon,
   ProgressBar,
   Sheet,
+  PillButton,
   StateView,
   SumRow,
   useToast,
@@ -40,11 +42,21 @@ import { useActiveSession, useLiveSeconds, type ActOutcome } from '@/lib/use-ses
 import { useMyLocation } from '@/lib/use-my-location';
 import { etaMinutes, pointInRings, ringsCenter, roadKm, toLatLng, validPt, type Pt } from '@/lib/geo';
 import { fmtKm, fmtPlate, fmtWork, pctOf, pctText } from '@/lib/format';
-import { DEFAULT_CENTER, drv, drvShadow } from '@/theme/tokens';
+import { DEFAULT_CENTER, drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
 
 /** Qisqa ekran (masalan 360×640): panel ixchamlashadi. */
 const COMPACT_H = 700;
+/** Chiqindixona qadamidan keyin tugmalar shuncha vaqt band turadi (ikki marta bosishdan himoya). */
+const STEP_HOLD_MS = 800;
+
+/** Ko'chalar qolganda yakunlash sabablari — ikonka + so'z, bitta bosishda tanlanadi. */
+const FINISH_REASONS: { key: FinishReason; icon: React.ComponentProps<typeof Ionicons>['name']; label: string }[] = [
+  { key: 'road_closed', icon: 'close-circle-outline', label: t.reasonRoadClosed },
+  { key: 'no_access', icon: 'remove-circle-outline', label: t.reasonNoAccess },
+  { key: 'vehicle_broken', icon: 'construct-outline', label: t.reasonVehicleBroken },
+  { key: 'other', icon: 'ellipsis-horizontal-circle-outline', label: t.reasonOther },
+];
 
 /** km + jonli ish vaqti bitta qatorda — faqat shu kichik komponent har soniyada qayta chiziladi. */
 function InlineStats({ km, base, baseAt, running }: { km: number; base: number; baseAt: number; running: boolean }) {
@@ -78,7 +90,7 @@ function PanelHero({ icon, title, sub, compact }: { icon: 'location' | 'checkmar
   );
 }
 
-type SheetKind = null | 'full' | 'finish' | 'returned' | { street: string; done: boolean };
+type SheetKind = null | 'full' | 'finish' | 'finishEarly' | 'returned' | 'streets' | { street: string; done: boolean };
 
 function SessionView({ session, plate }: { session: WorkSession; plate: string }) {
   const insets = useSafeAreaInsets();
@@ -184,6 +196,26 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
     [showToast, refetchActive],
   );
 
+  // Chiqindixona qadamlari qaytarib bo'lmaydi va panel darhol keyingi tugmaga
+  // almashadi: ikkinchi bosish o'sha joydagi KEYINGI amalga tushmasligi uchun
+  // qadam tugaguncha (kamida STEP_HOLD_MS) tugmalar band turadi.
+  const stepLock = useRef(false);
+  const [stepBusy, setStepBusy] = useState(false);
+  const runStep = useCallback(
+    async (fn: () => Promise<ActOutcome>) => {
+      if (stepLock.current) return;
+      stepLock.current = true;
+      setStepBusy(true);
+      try {
+        await Promise.all([run(fn), new Promise((resolve) => setTimeout(resolve, STEP_HOLD_MS))]);
+      } finally {
+        stepLock.current = false;
+        setStepBusy(false);
+      }
+    },
+    [run],
+  );
+
   const onStreetPress = useCallback(
     (id: string) => {
       const st = s.streets.find((x) => x.id === id);
@@ -194,14 +226,15 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
     [s.streets, markStreet, run],
   );
 
+  const [reason, setReason] = useState<FinishReason | null>(null);
   const finish = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (why: FinishReason | undefined) => {
       // Navbatdagi ko'cha belgilari avval yuborilsin (yakunlangan sessiyaga 409 bo'lmasin).
       await flushNow();
       // Navbat bo'shamadi (tarmoq yo'q / server xatosi): yakunlasak, kechroq
       // yuborilgan ko'cha belgilari 409 bilan jim yo'qolardi.
       if (hasPendingForSession(s.id)) throw new Error('queued-actions');
-      return finishSession(s.id);
+      return finishSession(s.id, why);
     },
     onSuccess: (done) => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -274,6 +307,12 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         </Text>
         {canEdit ? (
           <>
+            {s.streets.length > 0 ? (
+              // Xarita ochilmasa yoki chiziqni bosish qiyin bo'lsa — ro'yxatdan belgilanadi.
+              <View className={compact ? 'mt-2' : 'mt-2.5'}>
+                <DButton label={t.streetListBtn} variant="outline" size={btnSize} icon="list" haptic={false} onPress={() => setSheet('streets')} />
+              </View>
+            ) : null}
             <View className={`${compact ? 'mt-2' : 'mt-2.5'} flex-row gap-[9px]`}>
               <View className="flex-1">
                 <DButton label={t.vehicleFull} variant="warnOutline" size={btnSize} icon="bus-outline" onPress={() => setSheet('full')} />
@@ -293,16 +332,12 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
                 label={t.finishWork}
                                 size={btnSize}
                 icon="checkmark"
-                dimmed={!canFinish}
-                accessibilityHint={canFinish ? undefined : `${t.finishLeftPrefix} ${remaining} ${t.finishLeftSuffix}`}
                 onPress={() => {
-                  if (!canFinish) {
-                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-                    toast.show(`${t.finishLeftPrefix} ${remaining} ${t.finishLeftSuffix}`);
-                    return;
-                  }
                   setError(null);
-                  setSheet('finish');
+                  setReason(null);
+                  // Ko'cha qolgan bo'lsa — avval sabab so'raladi (yopiq ko'cha
+                  // uchun yolg'on belgilashga majburlamaslik).
+                  setSheet(canFinish ? 'finish' : 'finishEarly');
                 }}
               />
             </View>
@@ -317,7 +352,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         <PanelHero compact={compact} icon="checkmark" title={t.dumpedTitle} sub={t.dumpedSub} />
         {canEdit ? (
           <View className="pt-3">
-            <DButton label={t.returnBtn} size={heroSize} icon="arrow-undo" onPress={() => void run(() => act('return'))} />
+            <DButton label={t.returnBtn} size={heroSize} icon="arrow-undo" loading={stepBusy} onPress={() => void runStep(() => act('return'))} />
           </View>
         ) : null}
       </>
@@ -330,8 +365,9 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
               label={t.dumpedBtn}
               size={heroSize}
               icon="trash-outline"
+              loading={stepBusy}
               onPress={() =>
-                void run(async () => {
+                void runStep(async () => {
                   if (!arrived) {
                     const r = await act('arrive');
                     if (r.result === 'failed') return r;
@@ -357,7 +393,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         </Text>
         {canEdit ? (
           <View className="mt-2.5">
-            <DButton label={t.arrivedLandfillBtn} variant="outline" size={btnSize} icon="flag-outline" onPress={() => void run(() => act('arrive'))} />
+            <DButton label={t.arrivedLandfillBtn} variant="outline" size={btnSize} icon="flag-outline" loading={stepBusy} onPress={() => void runStep(() => act('arrive'))} />
           </View>
         ) : null}
       </>
@@ -424,15 +460,13 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
       {/* Tepa: bosh sahifa + faol hudud kartasi + mashina pill, ostida banner */}
       <View pointerEvents="box-none" className="absolute left-3.5 right-3.5" style={{ top: insets.top + 10 }}>
         <View pointerEvents="box-none" className="flex-row items-start">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.goHome}
+          <PillButton
+            icon="chevron-back"
+            label={t.back}
+            hint={t.goHome}
             onPress={() => router.dismissTo('/driver')}
-            className="mr-2 h-12 w-12 items-center justify-center rounded-dmd bg-white active:opacity-80"
-            style={drvShadow.sm}
-          >
-            <Ionicons name="home-outline" size={24} color={drv.ink} />
-          </Pressable>
+            style={{ marginRight: 8 }}
+          />
           <View pointerEvents="box-none" className="flex-1 flex-row items-start justify-between">
             <MapCard eyebrow={cardEyebrow.text} eyebrowColor={cardEyebrow.color} title={cardTitle} />
             <GpsPill label={fmtPlate(s.plate)} live={!!vehiclePt} />
@@ -444,15 +478,13 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
       </View>
 
       {/* Markazlash — panel ustida, o'ngda (Google zoom tugmalari o'chirilgan) */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t.recenter}
+      <PillButton
+        icon="locate"
+        label={t.recenterShort}
+        hint={t.recenter}
         onPress={() => setRecenter((n) => n + 1)}
-        className="absolute right-3.5 h-12 w-12 items-center justify-center rounded-full bg-white active:opacity-80"
-        style={[{ bottom: panelH + 12 }, drvShadow.md]}
-      >
-        <Ionicons name="locate" size={24} color={drv.ink} />
-      </Pressable>
+        style={{ position: 'absolute', right: 14, bottom: panelH + 12 }}
+      />
 
       {/* Pastki panel (maketdagi .actionbar.map-actions > .bottom-panel) */}
       <View
@@ -492,7 +524,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
             icon="navigate"
             onPress={() => {
               setSheet(null);
-              void run(() => act('depart', lf?.id));
+              void runStep(() => act('depart', lf?.id));
             }}
           />
           <View className="mt-1.5">
@@ -510,9 +542,119 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         </DCard>
         <ErrorLine text={error} />
         <View className="pt-4">
-          <DButton label={t.finishYes} size="xl" loading={finish.isPending} onPress={() => finish.mutate()} />
+          <DButton label={t.finishYes} size="xl" loading={finish.isPending} onPress={() => finish.mutate(undefined)} />
           <View className="mt-1.5">
             <DButton label={t.cancel} variant="ghost" size="md" haptic={false} onPress={() => setSheet(null)} />
+          </View>
+        </View>
+      </Sheet>
+
+      {/* Ko'chalar ro'yxati — xaritasiz belgilash */}
+      <Sheet open={sheet === 'streets'} onClose={() => setSheet(null)} icon="list" tone="green" title={t.streetListTitle}>
+        <Text className="mb-1 mt-2 text-center font-m600 text-[15px] leading-[21px] text-ink2">
+          {s.streetsDone} / {s.streetsTotal} · {t.streetListHint}
+        </Text>
+        <View className="mt-2 gap-2">
+          {[...s.streets]
+            .sort((x, y) => Number(x.done) - Number(y.done))
+            .map((st) => (
+              <Pressable
+                key={st.id}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: st.done }}
+                accessibilityLabel={st.name}
+                onPress={() => {
+                  if (st.done) setSheet({ street: st.id, done: false });
+                  else void run(() => markStreet(st.id, true));
+                }}
+                className="min-h-[58px] flex-row items-center rounded-dmd border-[1.5px] px-4 py-2 active:opacity-80"
+                style={{
+                  borderColor: st.done ? drv.brand : drv.line,
+                  backgroundColor: st.done ? drv.accentSoft : drv.white,
+                }}
+              >
+                <Ionicons
+                  name={st.done ? 'checkmark-circle' : 'ellipse-outline'}
+                  size={26}
+                  color={st.done ? drv.brand : drv.ink3}
+                />
+                <Text
+                  className="ml-3 flex-1 font-m700 text-[17px] leading-[22px]"
+                  style={{ color: st.done ? drv.accentInk : drv.ink }}
+                  numberOfLines={2}
+                >
+                  {st.name}
+                </Text>
+                {st.done ? (
+                  <Text className="ml-2 font-m700 text-[14px]" style={{ color: drv.accentInk }}>
+                    {t.streetDoneWord}
+                  </Text>
+                ) : null}
+              </Pressable>
+            ))}
+        </View>
+        <View className="pt-4">
+          <DButton label={t.close} variant="ghost" size="md" haptic={false} onPress={() => setSheet(null)} />
+        </View>
+      </Sheet>
+
+      {/* Ko'chalar qoldi → sabab tanlab yakunlash */}
+      <Sheet
+        open={sheet === 'finishEarly'}
+        onClose={() => setSheet(null)}
+        icon="alert"
+        tone="amber"
+        title={`${t.finishLeftPrefix} ${remaining} ${t.finishLeftSuffix}`}
+      >
+        <Text className="mb-1 mt-2 text-center font-m700 text-[17px] text-ink">{t.finishEarlyAsk}</Text>
+        <View accessibilityRole="radiogroup" className="mt-2 gap-2">
+          {FINISH_REASONS.map((r) => {
+            const on = reason === r.key;
+            return (
+              <Pressable
+                key={r.key}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={r.label}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setReason(r.key);
+                }}
+                className="min-h-[58px] flex-row items-center rounded-dmd border-[1.5px] px-4 active:opacity-80"
+                style={{
+                  borderColor: on ? drv.brand : drv.line,
+                  backgroundColor: on ? drv.accentSoft : drv.white,
+                }}
+              >
+                <Ionicons name={r.icon} size={24} color={on ? drv.brand : drv.ink2} />
+                <Text className="ml-3 flex-1 font-m700 text-[17px]" style={{ color: on ? drv.accentInk : drv.ink }}>
+                  {r.label}
+                </Text>
+                {on ? <Ionicons name="checkmark-circle" size={24} color={drv.brand} /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+        <ErrorLine text={error} />
+        <View className="pt-4">
+          <DButton
+            label={t.finishWork}
+            size="xl"
+            icon="checkmark"
+            dimmed={!reason}
+            loading={finish.isPending}
+            onPress={() => {
+              if (!reason) {
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+                setError(t.finishEarlyPick);
+                return;
+              }
+              setError(null);
+              finish.mutate(reason);
+            }}
+          />
+          <View className="mt-1.5">
+            <DButton label={t.continueWork} variant="ghost" size="md" haptic={false} onPress={() => setSheet(null)} />
           </View>
         </View>
       </Sheet>
@@ -531,7 +673,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
             icon="play"
             onPress={() => {
               setSheet(null);
-              void run(() => act('resume'));
+              void runStep(() => act('resume'));
             }}
           />
         </View>

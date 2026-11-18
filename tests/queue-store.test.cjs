@@ -16,7 +16,7 @@ function loadTs(file) {
   mod._compile(output.outputText, filename);
   return mod.exports;
 }
-const { OfflineQueueStore, serviceDate } = loadTs('queue-store.ts');
+const { OfflineQueueStore, serviceDate, setClockOffset } = loadTs('queue-store.ts');
 const { userFromToken } = loadTs('auth-token.ts');
 const reportId = 'eef08e0d-43cd-4147-9e02-cec2c18a25c4';
 const action = (kind = 'completion.mark', stop = 'stop-1') => ({
@@ -42,6 +42,21 @@ function harness(overrides = {}) {
 test('Tashkent day changes at 19:00 UTC independent of local timezone', () => {
   assert.equal(serviceDate(new Date('2026-09-20T18:59:59Z')), '2026-09-20');
   assert.equal(serviceDate(new Date('2026-09-20T19:00:00Z')), '2026-09-21');
+});
+
+test('a wrong phone clock is corrected from the server time; small drift is ignored', () => {
+  const device = Date.parse('2026-11-18T10:00:00Z');
+  const realNow = Date.now;
+  Date.now = () => device;
+  try {
+    setClockOffset(device + 3 * 86_400_000, device); // telefon 3 kun orqada
+    assert.equal(serviceDate(), '2026-11-21');
+    setClockOffset(device + 40_000, device);
+    assert.equal(serviceDate(), '2026-11-18');
+  } finally {
+    Date.now = realNow;
+    setClockOffset(0, 0);
+  }
 });
 
 test('concurrent enqueue is not lost while first network request is in flight', async () => {
@@ -118,9 +133,19 @@ test('owner deactivation stops sending remaining requests after in-flight respon
 
 test('permanent failure is visible and invalidates server state', async () => {
   const h = harness({ send: async () => { throw { response: { status: 403 } }; } });
-  assert.equal(await h.store.enqueue(action()), 'failed');
+  assert.equal(await h.store.enqueue(action('completion.undo')), 'failed');
   assert.equal(h.snapshot.queue.length, 0);
   assert.equal(h.snapshot.failed.length, 1);
+  assert.equal(h.settled.length, 1);
+});
+
+test('a live mark rejected by the server (not on site) returns its reason and is not dead-lettered', async () => {
+  const far = { response: { status: 400, data: { message: 'Siz Avlod hududida emassiz' } } };
+  const h = harness({ send: async () => { throw far; } });
+  const out = await h.store.enqueueWithError(action());
+  assert.equal(out.result, 'failed');
+  assert.equal(out.error, far);
+  assert.deepEqual(h.snapshot, { queue: [], failed: [] });
   assert.equal(h.settled.length, 1);
 });
 
@@ -282,4 +307,14 @@ test('a live report rejected by the server returns its reason and is not dead-le
   assert.equal(out.error, bad);
   assert.equal(h.snapshot.queue.length, 0);
   assert.equal(h.snapshot.failed.length, 0);
+});
+
+test('discarding failed actions clears them durably and leaves the queue alone', async () => {
+  const permanent = Object.assign(new Error('bad'), { response: { status: 400 } });
+  const h = harness({ send: async () => { throw permanent; } });
+  await h.store.enqueue(action('completion.undo'));
+  assert.equal(h.snapshot.failed.length, 1);
+  await h.store.discardFailed();
+  assert.deepEqual(h.snapshot, { queue: [], failed: [] });
+  assert.deepEqual(h.saved, { queue: [], failed: [] });
 });

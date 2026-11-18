@@ -60,10 +60,20 @@ function decodeJwt(token: string): Record<string, unknown> | null {
   }
 }
 
-export function userFromToken(token: string): AuthUser | null {
+/** Token muddati (ms). O'qib bo'lmasa null. */
+export function tokenExpiresAt(token: string): number | null {
+  const exp = decodeJwt(token)?.exp;
+  return typeof exp === 'number' ? exp * 1000 : null;
+}
+
+/** `allowExpired` — muddati o'tgan tokendan ham foydalanuvchini o'qiydi: refresh
+ *  token bor paytda (masalan, internetsiz ochilganda) ilova ichida qolish uchun.
+ *  Server baribir muddati o'tgan tokenni qabul qilmaydi. */
+export function userFromToken(token: string, allowExpired = false): AuthUser | null {
   const payload = decodeJwt(token);
   if (!payload) return null;
-  if (typeof payload.exp !== 'number' || payload.exp * 1000 <= Date.now()) return null;
+  if (typeof payload.exp !== 'number') return null;
+  if (!allowExpired && payload.exp * 1000 <= Date.now()) return null;
   const id = String(payload.sub ?? payload.id ?? '');
   if (!id) return null;
   const role = payload.role ? String(payload.role) : undefined;

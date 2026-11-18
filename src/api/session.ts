@@ -144,17 +144,27 @@ export interface LandfillActionInput {
   sessionId: string;
   action: LandfillAction;
   landfillId?: string;
+  /** Bosilgan paytdagi telefon joylashuvi (`dumped` uchun). */
+  lat?: number;
+  lng?: number;
 }
 
 export async function sessionLandfillAction(input: LandfillActionInput, token?: string): Promise<WorkSession> {
-  const body: { action: LandfillAction; landfillId?: string } = { action: input.action };
+  const body: { action: LandfillAction; landfillId?: string; lat?: number; lng?: number } = { action: input.action };
   if (input.landfillId) body.landfillId = input.landfillId;
+  if (input.lat != null && input.lng != null) {
+    body.lat = input.lat;
+    body.lng = input.lng;
+  }
   const res = await api.post(`/driver/session/${encodeURIComponent(input.sessionId)}/landfill`, body, auth(token));
   return res.data as WorkSession;
 }
 
-export async function finishSession(id: string): Promise<WorkSession> {
-  const res = await api.post(`/driver/session/${encodeURIComponent(id)}/finish`, {});
+/** Ko'chalar to'liq yurilmay yakunlash sababi (server bilan bir xil ro'yxat). */
+export type FinishReason = 'road_closed' | 'no_access' | 'vehicle_broken' | 'other';
+
+export async function finishSession(id: string, reason?: FinishReason): Promise<WorkSession> {
+  const res = await api.post(`/driver/session/${encodeURIComponent(id)}/finish`, reason ? { reason } : {});
   return res.data as WorkSession;
 }
 

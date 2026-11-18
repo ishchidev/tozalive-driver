@@ -20,6 +20,9 @@ interface SelectedVehicleState {
   vehicle: DriverVehicle | null;
   /** Akkaunt bitta mashinaga biriktirilgan — tanlash/almashtirish yo'q. */
   locked: boolean;
+  /** Akkaunt doirasi (biriktirilgan mashina bor-yo'qligi) noma'lum: /driver/me
+   *  javob bermadi va saqlangan nusxa yo'q. Mashina tanlash ko'rsatilmaydi. */
+  scopeUnknown: boolean;
   /** Haydovchi profili (ism, telefon) — /driver/me dan. */
   profile: { fullName: string | null; phone: string | null } | null;
   /** /driver/me ni qayta so'rash (mas. admin hozirgina mashina biriktirdi). */
@@ -47,6 +50,9 @@ export function SelectedVehicleProvider({ children }: { children: React.ReactNod
     queryFn: fetchDriverMe,
     enabled: !!user?.canDrive,
     staleTime: 60_000,
+    // Javob kelmagan bo'lsa (internet yo'q) o'zi qayta urinadi — haydovchi
+    // ilovani yopib-ochishi shart emas.
+    refetchInterval: (query) => (query.state.status === 'error' ? 5000 : false),
   });
 
   useEffect(() => {
@@ -73,7 +79,9 @@ export function SelectedVehicleProvider({ children }: { children: React.ReactNod
 
   // Server javobi bo'lmasa (oflayn) — oxirgi ma'lum doira.
   const scope = me.data ?? cachedMe;
-  const locked = scope?.locked ?? false;
+  // `haydovchi` roli doim bitta mashinaga biriktirilgan — server javobisiz ham ma'lum.
+  const locked = scope?.locked ?? user?.role === 'haydovchi';
+  const scopeUnknown = !!user?.canDrive && !scope && me.isError;
 
   const select = useCallback(async (v: DriverVehicle) => {
     if (locked) return;
@@ -102,14 +110,15 @@ export function SelectedVehicleProvider({ children }: { children: React.ReactNod
     const meSettled = !user?.canDrive || me.isSuccess || me.isError || !!cachedMe;
     return {
       ready: storageReady && meSettled,
-      vehicle: locked ? scope?.vehicle ?? null : stored,
+      vehicle: locked ? scope?.vehicle ?? null : scopeUnknown ? null : stored,
       locked,
+      scopeUnknown,
       profile: scope?.driver ?? null,
       retry,
       select,
       clear,
     };
-  }, [user?.canDrive, me.isSuccess, me.isError, cachedMe, scope, storageReady, locked, stored, retry, select, clear]);
+  }, [user?.canDrive, me.isSuccess, me.isError, cachedMe, scope, storageReady, locked, scopeUnknown, stored, retry, select, clear]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { LatLng, LngLat, ServiceStreet } from '@/api/mapping';
 import { colors, drv } from '@/theme/tokens';
+import { t } from '@/lib/i18n';
 
 // react-native-webview 14 turida `ref` ko'rsatilmagan (ish vaqtida forwardRef).
 type WebViewHandle = { injectJavaScript: (js: string) => void };
@@ -429,6 +431,8 @@ export function MapCanvas({
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** Web: iframe qayta yuklash uchun kalit. */
+  const [frameKey, setFrameKey] = useState(0);
 
   // Build the HTML exactly ONCE. If it rebuilt when `center` changes (the mahalla
   // detail loads async), the WebView would remount but `ready` would stay stale,
@@ -528,8 +532,32 @@ export function MapCanvas({
   const reloadMap = () => {
     setReady(false);
     setFailed(false);
-    (webRef.current as unknown as { reload?: () => void } | null)?.reload?.();
+    if (Platform.OS === 'web') setFrameKey((k) => k + 1);
+    else (webRef.current as unknown as { reload?: () => void } | null)?.reload?.();
   };
+
+  /** Xarita yuklanmadi (internet yo'q) — sabab va bitta "Qayta urinish" tugmasi. */
+  const failedView = failed ? (
+    <View accessibilityRole="alert" className="absolute inset-0 items-center justify-center bg-canvas px-8">
+      <Ionicons name="cloud-offline-outline" size={44} color={drv.ink2} />
+      <Text className="mt-3 text-center font-m800 text-[20px]" style={{ color: drv.ink }}>
+        {t.mapFailedTitle}
+      </Text>
+      <Text className="mt-1.5 text-center font-m600 text-[15px] leading-[22px]" style={{ color: drv.ink2 }}>
+        {t.mapFailedText}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t.retry}
+        onPress={reloadMap}
+        className="mt-5 min-h-[58px] flex-row items-center justify-center rounded-dmd px-7 active:opacity-90"
+        style={{ backgroundColor: drv.brand }}
+      >
+        <Ionicons name="refresh" size={22} color="#FFFFFF" />
+        <Text className="ml-2.5 font-m800 text-[17px] text-white">{t.retry}</Text>
+      </Pressable>
+    </View>
+  ) : null;
 
   const onMessage = (e: WebViewMessageEvent) => handleBridge(e.nativeEvent.data);
 
@@ -573,9 +601,12 @@ export function MapCanvas({
   if (!MAPS_KEY) {
     return (
       <View className="flex-1 items-center justify-center bg-canvas px-8">
-        <Text className="text-center text-[13px] text-record">
-          Google Maps API kaliti topilmadi. driver/.env ичида{'\n'}
-          EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ni sozlang.
+        {/* Sozlash xatosi (EXPO_PUBLIC_GOOGLE_MAPS_API_KEY yo'q) — haydovchiga oddiy tilda. */}
+        <Text className="text-center font-m700 text-[17px]" style={{ color: drv.ink }}>
+          {t.mapFailedTitle}
+        </Text>
+        <Text className="mt-1.5 text-center font-m600 text-[15px] leading-[22px]" style={{ color: drv.ink2 }}>
+          {t.mapNotSetUp}
         </Text>
       </View>
     );
@@ -586,6 +617,7 @@ export function MapCanvas({
     return (
       <View className="flex-1 bg-canvas">
         {React.createElement('iframe', {
+          key: frameKey,
           ref: frameRef,
           srcDoc: html,
           title: 'map',
@@ -594,9 +626,10 @@ export function MapCanvas({
         {!ready && !failed && (
           <View className="absolute inset-0 items-center justify-center bg-canvas" pointerEvents="none">
             <ActivityIndicator color={colors.primary} />
-            <Text className="mt-2 text-[12px] text-muted">Xarita yuklanmoqda…</Text>
+            <Text className="mt-2 font-m600 text-[15px] text-muted">{t.mapLoading}</Text>
           </View>
         )}
+        {failedView}
       </View>
     );
   }
@@ -621,9 +654,10 @@ export function MapCanvas({
       {!ready && !failed && (
         <View className="absolute inset-0 items-center justify-center bg-canvas">
           <ActivityIndicator color={colors.primary} />
-          <Text className="mt-2 text-[12px] text-muted">Xarita yuklanmoqda…</Text>
+          <Text className="mt-2 font-m600 text-[15px] text-muted">{t.mapLoading}</Text>
         </View>
       )}
+      {failedView}
     </View>
   );
 }

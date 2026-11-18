@@ -40,6 +40,7 @@ import {
   ProgressBar,
   Sheet,
   StateView,
+  useToast,
   type IconName,
 } from '@/components/drv';
 import { QueueBanner } from '@/components/queue-banner';
@@ -181,6 +182,25 @@ function NotAssigned() {
       <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 16 }}>
         <DCard>
           <StateView icon="car-outline" tone="amber" title={t.noVehicleTitle} text={t.noVehicleSub} action={t.retry} onAction={retry} />
+        </DCard>
+      </ScrollView>
+    </View>
+  );
+}
+
+/** /driver/me javob bermadi va saqlangan nusxa yo'q: mashina tanlashni
+ *  ko'rsatmaymiz (biriktirilgan haydovchi boshqa mashinani tanlab qo'ymasin). */
+function ScopeUnknown() {
+  const { retry } = useSelectedVehicle();
+  return (
+    <View className="flex-1 bg-dbg">
+      <StatusBar style="light" />
+      <AppBar>
+        <BrandLogo size="sm" />
+      </AppBar>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 16 }}>
+        <DCard>
+          <StateView icon="cloud-offline-outline" tone="amber" title={t.noConnTitle} text={t.noConnSub} action={t.retry} onAction={retry} />
         </DCard>
       </ScrollView>
     </View>
@@ -395,10 +415,13 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
   // Belgilash — bitta bosish; olib tashlash — tasdiq bilan (tasodifiy bosish
   // bajarilgan mahallani "bajarilmagan"ga qaytarib yubormasin).
   const [undoStop, setUndoStop] = useState<ShiftStop | null>(null);
+  // Server rad etgan belgi (masalan "hududda emassiz") — sababi ekranda aytiladi.
+  const toast = useToast(24);
+  const showToast = toast.show;
   const onToggle = useCallback((s: ShiftStop) => {
     if (s.done) setUndoStop(s);
-    else void toggle(s, true);
-  }, [toggle]);
+    else void toggle(s, true).then((why) => { if (why) showToast(why, 6000); });
+  }, [toggle, showToast]);
   const onOpen = useCallback((s: ShiftStop) => openStopDetails(s, plate), [plate]);
   const refreshAll = useCallback(() => Promise.all([refetch(), active.refetch()]), [refetch, active]);
   // Spinner faqat qo'lda tortilganda: fondagi 60 s so'rovda iOS kontentni
@@ -512,7 +535,8 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
                 accessibilityRole="button"
                 accessibilityLabel={t.changeVehicle}
                 onPress={() => void clear()}
-                className="min-h-[44px] flex-row items-center active:opacity-70"
+                hitSlop={8}
+                className="min-h-[48px] flex-row items-center active:opacity-70"
               >
                 <PlateBadge plate={plate} size="sm" />
                 <Ionicons name="swap-horizontal" size={20} color={drv.white} style={{ marginLeft: 8 }} />
@@ -584,6 +608,7 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
           </View>
         </View>
       </Sheet>
+      {toast.node}
     </View>
   );
 }
@@ -591,7 +616,7 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
 // ─── Entry ───────────────────────────────────────────────────────────────────
 
 export default function DriverHome() {
-  const { ready, vehicle, locked } = useSelectedVehicle();
+  const { ready, vehicle, locked, scopeUnknown } = useSelectedVehicle();
   const { user } = useAuth();
   useHomeBackBehavior(!!(user?.canMap && user?.canDrive));
 
@@ -607,6 +632,7 @@ export default function DriverHome() {
 
   // Cheklangan haydovchi mashinasiz — kutish ekrani; cheklanmagan xodim —
   // mashina tanlash; aks holda bugungi smena.
+  if (!vehicle && scopeUnknown) return <ScopeUnknown />;
   if (!vehicle && locked) return <NotAssigned />;
   if (!vehicle) return <VehiclePicker />;
   return <ShiftView key={vehicle.plate} vehicle={vehicle} />;

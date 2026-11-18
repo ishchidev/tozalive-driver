@@ -17,6 +17,7 @@ import {
   useWindowDimensions,
   type PressableProps,
   type TextInputProps,
+  type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -164,6 +165,43 @@ export function DButton({
 
 // ─── App bar ─────────────────────────────────────────────────────────────────
 
+/** Ikonka + so'z tugmasi: faqat ikonka keksa haydovchiga tushunarsiz.
+ *  `light` — xarita ustida (oq), `glass` — to'q sarlavhada, `plain` — oq sarlavhada. */
+export function PillButton({
+  icon,
+  label,
+  hint,
+  tone = 'light',
+  onPress,
+  style,
+}: {
+  icon: IconName;
+  label: string;
+  /** Ekran o'quvchi uchun to'liqroq izoh (bo'lmasa `label`). */
+  hint?: string;
+  tone?: 'light' | 'glass' | 'plain';
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const fg = tone === 'glass' ? drv.white : drv.ink;
+  const bg = tone === 'glass' ? 'bg-white/15' : tone === 'plain' ? 'bg-dbg' : 'bg-white';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={hint ?? label}
+      onPress={onPress}
+      hitSlop={6}
+      className={`min-h-[48px] flex-row items-center rounded-full pl-3 pr-4 active:opacity-80 ${bg}`}
+      style={[tone === 'light' ? drvShadow.md : null, style]}
+    >
+      <Ionicons name={icon} size={22} color={fg} />
+      <Text className="ml-1.5 font-m700 text-[15px]" style={{ color: fg }} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 export function AppBar({
   title,
   sub,
@@ -189,17 +227,7 @@ export function AppBar({
     >
       <View className="flex-row items-center px-4">
         {onBack ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.back}
-            onPress={onBack}
-            hitSlop={8}
-            className={`mr-3 h-12 w-12 items-center justify-center rounded-dsm active:opacity-70 ${
-              dark ? 'bg-white/15' : 'bg-dbg'
-            }`}
-          >
-            <Ionicons name="chevron-back" size={26} color={dark ? drv.white : drv.ink} />
-          </Pressable>
+          <PillButton icon="chevron-back" label={t.back} tone={dark ? 'glass' : 'plain'} onPress={onBack} style={{ marginRight: 12 }} />
         ) : null}
         <View className="flex-1">
           {children ?? (
@@ -503,10 +531,10 @@ export function Banner({
           accessibilityLabel={action}
           onPress={onAction}
           hitSlop={8}
-          className="ml-2 min-h-[44px] justify-center rounded-pill px-3 py-1.5 active:opacity-70"
+          className="ml-2 min-h-[48px] justify-center rounded-pill px-3.5 py-1.5 active:opacity-70"
           style={{ backgroundColor: 'rgba(255,255,255,0.16)' }}
         >
-          <Text className="font-m700 text-[14px]" style={{ color: b.fg }}>
+          <Text className="font-m700 text-[15px]" style={{ color: b.fg }}>
             {action}
           </Text>
         </Pressable>
@@ -881,13 +909,13 @@ export function useToast(bottom: number) {
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const show = React.useCallback(
-    (text: string) => {
+    (text: string, ms = 2400) => {
       if (timer.current) clearTimeout(timer.current);
       setMsg(text);
       Animated.timing(anim, { toValue: 1, duration: 220, useNativeDriver: true }).start();
       timer.current = setTimeout(() => {
         Animated.timing(anim, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setMsg(null));
-      }, 2400);
+      }, ms);
     },
     [anim],
   );

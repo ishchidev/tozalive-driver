@@ -45,6 +45,30 @@ export function pointInRings(p: Pt, rings: LngLat[][]): boolean {
   });
 }
 
+/** Nuqtadan chegaragacha eng qisqa masofa, metr; ichida bo'lsa 0, halqa
+ *  bo'lmasa null. Mahalla o'lchamida tekis proyeksiya yetarli (xato < 1 m). */
+export function metersToRings(p: Pt, rings: LngLat[][]): number | null {
+  if (!rings.some((r) => r.length > 1)) return null;
+  if (pointInRings(p, rings)) return 0;
+  const mLat = 111_320;
+  const mLng = mLat * Math.cos((p.lat * Math.PI) / 180);
+  let best = Infinity;
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const ax = (ring[j][0] - p.lng) * mLng;
+      const ay = (ring[j][1] - p.lat) * mLat;
+      const bx = (ring[i][0] - p.lng) * mLng;
+      const by = (ring[i][1] - p.lat) * mLat;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const len2 = dx * dx + dy * dy;
+      const k = len2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+      best = Math.min(best, Math.hypot(ax + k * dx, ay + k * dy));
+    }
+  }
+  return best;
+}
+
 /** Halqalar markazi (oddiy o'rtacha) — mahalla markazi bo'lmasa zaxira. */
 export function ringsCenter(rings: LngLat[][]): Pt | null {
   let n = 0;

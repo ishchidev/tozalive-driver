@@ -2,8 +2,12 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { driverKeys, fetchShiftToday, type ShiftStop } from '@/api/driver';
+import { serverMessage } from '@/api/session';
 import { useOfflineQueue } from './offline-queue';
+import { quickPosition } from './quick-position';
+import { t } from './i18n';
 import { useServiceDate } from './service-date';
+import { useOfflineCopy } from './offline-copy';
 
 /** Bugungi smena + "bajarildi" belgisi — bosh sahifa va mahalla xaritasi uchun
  *  umumiy. Navbatdagi (hali yuborilmagan) mark/undo amallari SERVER ma'lumoti
@@ -11,7 +15,7 @@ import { useServiceDate } from './service-date';
 export function useShift(plate: string, opts?: { refetchInterval?: number }) {
   const qc = useQueryClient();
   const date = useServiceDate();
-  const { enqueue, actions } = useOfflineQueue();
+  const { enqueueWithError, actions } = useOfflineQueue();
   const busy = useRef(new Set<string>());
   const [sending, setSending] = useState(new Set<string>());
 
@@ -21,6 +25,8 @@ export function useShift(plate: string, opts?: { refetchInterval?: number }) {
     enabled: !!plate,
     refetchInterval: opts?.refetchInterval ?? 30000,
   });
+  // Internetsiz ochilganda bugungi ro'yxat oxirgi ma'lum holatda ko'rinadi.
+  useOfflineCopy(driverKeys.shift(plate, date), plate ? `shift:${plate}:${date}` : null, query.data, query.dataUpdatedAt);
 
   const pendingDone = useMemo(() => {
     const map = new Map<string, boolean>();
@@ -52,17 +58,22 @@ export function useShift(plate: string, opts?: { refetchInterval?: number }) {
   // query.data structural sharing tufayli faqat haqiqiy o'zgarishda yangilanadi.
   const shiftData = query.data;
 
-  /** Belgilash/bekor qilish. `force` berilsa o'sha holatga o'tkazadi. */
-  const toggle = useCallback(async (stop: ShiftStop, force?: boolean) => {
+  /** Belgilash/bekor qilish. `force` berilsa o'sha holatga o'tkazadi.
+   *  Server rad etsa (masalan haydovchi mahallada emas) — sababi matn bo'lib
+   *  qaytadi, aks holda null. */
+  const toggle = useCallback(async (stop: ShiftStop, force?: boolean): Promise<string | null> => {
     const data = shiftData;
-    if (!data || busy.current.has(stop.mahallaServiceId)) return;
+    if (!data || busy.current.has(stop.mahallaServiceId)) return null;
     const nextDone = force ?? !stop.done;
-    if (nextDone === stop.done) return;
+    if (nextDone === stop.done) return null;
     busy.current.add(stop.mahallaServiceId);
     setSending(new Set(busy.current));
     try {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      const result = await enqueue({
+      // "Bajarildi" faqat joyida qo'yiladi: server telefon joylashuvini mahalla
+      // chegarasi bilan solishtiradi. Nuqta bosilgan paytda olinadi — oflayn
+      // navbatdan keyinroq yuborilsa ham o'sha joy tekshiriladi.
+      const at = nextDone ? await quickPosition() : null;
+      const { result, error } = await enqueueWithError({
         kind: nextDone ? 'completion.mark' : 'completion.undo',
         plate,
         payload: {
@@ -72,18 +83,23 @@ export function useShift(plate: string, opts?: { refetchInterval?: number }) {
           mahallaId: stop.mahallaId ?? undefined,
           mahallaName: stop.mahallaName,
           tuman: stop.tuman ?? undefined,
+          ...(at ? { lat: at.lat, lng: at.lng } : {}),
         },
       });
       // Doimiy xato (masalan ruxsat yo'q): navbatga tushmaydi — server haqiqati
       // bilan qayta yuklaymiz (yolg'on "bajarildi" qolmaydi).
       if (result === 'failed') {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
         qc.invalidateQueries({ queryKey: driverKeys.shift(plate, date) });
+        return serverMessage(error) ?? t.saveFailed;
       }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      return null;
     } finally {
       busy.current.delete(stop.mahallaServiceId);
       setSending(new Set(busy.current));
     }
-  }, [shiftData, enqueue, plate, qc, date]);
+  }, [shiftData, enqueueWithError, plate, qc, date]);
 
   return {
     ...query,

@@ -97,7 +97,7 @@ function DriverScheduleScreen() {
                   className="flex-1 items-center rounded-dsm border py-2.5"
                   style={{ backgroundColor: isToday ? drv.dark : active ? drv.white : 'transparent', borderColor: isToday ? drv.dark : drv.line }}
                 >
-                  <Text className="font-m700 text-[13px]" style={{ color: fg }} numberOfLines={1}>
+                  <Text className="font-m700 text-[14px]" style={{ color: fg }} numberOfLines={1}>
                     {DAY_SHORT[w.day]}
                   </Text>
                   <Text className="mt-0.5 font-m800 text-[21px] leading-[26px]" style={{ color: isToday ? drv.accent : fg }}>

@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchSessions, sessionKeys, type WorkSessionSummary } from '@/api/session';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
 import { fmtDateLong, fmtPlate, pctText } from '@/lib/format';
-import { AppBar, Chip, DCard, StateView } from '@/components/drv';
+import { AppBar, Chip, DCard, PillButton, StateView } from '@/components/drv';
 import { QueueBanner } from '@/components/queue-banner';
 import { drv } from '@/theme/tokens';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
@@ -83,14 +83,14 @@ export default function DriverHistory() {
         title={t.historyTitle}
         sub={vehicle ? `${t.vehicleLine} ${fmtPlate(vehicle.plate)}` : undefined}
         right={
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.weeklyRoute}
+          <PillButton
+            icon="calendar-outline"
+            label={t.scheduleShort}
+            hint={t.weeklyRoute}
+            tone="glass"
             onPress={() => router.push('/driver/schedule')}
-            className="ml-2 h-12 w-12 items-center justify-center rounded-dsm bg-white/15 active:opacity-70"
-          >
-            <Ionicons name="calendar-outline" size={24} color={drv.white} />
-          </Pressable>
+            style={{ marginLeft: 8 }}
+          />
         }
       />
       {!plate ? (
