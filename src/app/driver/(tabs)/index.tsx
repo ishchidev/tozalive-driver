@@ -1,3 +1,4 @@
+import { searchMatches } from '@/lib/search-fold';
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -118,7 +119,7 @@ function VehiclePicker() {
 
   const q = search.trim().toLowerCase();
   const filtered = useMemo(
-    () => (data ?? []).filter((v) => !q || v.plate.toLowerCase().includes(q) || (v.haydovchi ?? '').toLowerCase().includes(q)),
+    () => (data ?? []).filter((v) => !q || searchMatches(v.plate, q) || searchMatches(v.haydovchi ?? '', q)),
     [data, q],
   );
   const onSelect = useCallback((v: DriverVehicle) => void select(v), [select]);

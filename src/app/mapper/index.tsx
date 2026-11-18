@@ -1,3 +1,4 @@
+import { searchMatches } from '@/lib/search-fold';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -192,7 +193,7 @@ function MapperHomeScreen() {
     const q = search.trim().toLowerCase();
     if (q) {
       list = list.filter(
-        (m) => m.nomi.toLowerCase().includes(q) || (m.tuman ?? '').toLowerCase().includes(q),
+        (m) => searchMatches(m.nomi, q) || searchMatches(m.tuman ?? '', q),
       );
     }
     return list;
