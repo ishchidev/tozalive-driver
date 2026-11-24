@@ -2,6 +2,12 @@
   "expo": {
     "name": "Tozalive Driver",
     "slug": "tozalive-driver",
+    "owner": "ishdev",
+    "extra": {
+      "eas": {
+        "projectId": "25a912db-a701-4e5a-92a8-d6d1c5909cc5"
+      }
+    },
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
