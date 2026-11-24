@@ -335,6 +335,13 @@ export default function NavigateToArea() {
               }}
             />
           ) : canEdit ? (
+            <>
+            <View className="mb-3 flex-row items-start rounded-dmd px-3.5 py-3" style={{ backgroundColor: drv.infoSoft }}>
+              <Ionicons name="location" size={20} color={drv.info} style={{ marginTop: 1 }} />
+              <Text className="ml-2.5 flex-1 font-m600 text-[15px] leading-[21px]" style={{ color: drv.infoInk }}>
+                {t.trackConsent}
+              </Text>
+            </View>
             <DButton
               label={t.startWork}
               size="xl"
@@ -346,6 +353,7 @@ export default function NavigateToArea() {
                 start.mutate();
               }}
             />
+            </>
           ) : (
             <Text className="text-center font-m600 text-[15px] text-ink2">{t.viewOnly}</Text>
           )}

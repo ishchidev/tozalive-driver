@@ -9,6 +9,7 @@ import React, {
 import { AppState } from 'react-native';
 import { api, refreshSession, setRefreshedHandler, setUnauthorizedHandler } from './api';
 import { clearToken, getRefreshToken, getToken, setRefreshToken, setToken } from './secure-token';
+import { flushTrack, stopTracking } from './tracking/tracker';
 import { queryClient } from './query-client';
 
 import { userFromToken, type AuthUser } from './auth-token';
@@ -40,6 +41,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
 
   const signOut = useCallback(async () => {
+    // Kuzatuv shu hisobga tegishli: to'xtaydi, qolgan nuqtalar token bor paytda yuboriladi.
+    await stopTracking().catch(() => {});
+    await flushTrack(2_000).catch(() => {});
     const token = await getToken().catch(() => null);
     setUser(null);
     queryClient.clear();

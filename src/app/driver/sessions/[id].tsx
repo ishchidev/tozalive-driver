@@ -12,6 +12,17 @@ import { MONTHS_LONG, t } from '@/lib/i18n';
 
 const NO_STREETS = t.noStreetsShort.charAt(0).toUpperCase() + t.noStreetsShort.slice(1);
 
+/** Yo'l manbai va hisoblanmagan yo'l — haydovchi dispetcher bilan bir xil raqamni ko'radi. */
+function GpsRows({ s }: { s: WorkSession }) {
+  if (!s.gps) return null;
+  return (
+    <>
+      {s.gps.source === 'phone' ? <SumRow k={t.gpsSourceRow} v={t.gpsSourcePhone} /> : null}
+      {s.gps.discountedKm >= 0.1 ? <SumRow k={t.notCountedRow} v={`${fmtKm(s.gps.discountedKm)} km`} /> : null}
+    </>
+  );
+}
+
 function Rows({ s }: { s: WorkSession }) {
   return (
     <>
@@ -27,6 +38,7 @@ function Rows({ s }: { s: WorkSession }) {
       <SumRow k={t.distanceTravelled} v={`${fmtKm(s.distanceKm)} km`} />
       <SumRow k={t.workTimeRow} v={fmtWork(s.workSeconds, { h: t.hoursWord, m: t.minLong })} />
       <SumRow k={t.landfillTripsRow} v={`${s.landfillTrips} ${t.timesUnit}`} />
+      <GpsRows s={s} />
       <SumRow k={t.vehicleLine} v={fmtPlate(s.plate)} last />
     </>
   );
@@ -131,6 +143,7 @@ export default function SessionDetail() {
           <SumRow k={t.distanceRow} v={`${fmtKm(data.distanceKm)} km`} />
           <SumRow k={t.workTimeRow} v={fmtWork(data.workSeconds, { h: t.hoursWord, m: t.minLong })} />
           <SumRow k={t.landfillTripsRow} v={`${data.landfillTrips} ${t.timesUnit}`} />
+          <GpsRows s={data} />
           <SumRow k={t.vehicleLine} v={fmtPlate(data.plate)} last />
         </DCard>
         {!finished ? (

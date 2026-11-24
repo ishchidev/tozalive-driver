@@ -35,11 +35,15 @@ import {
   useToast,
 } from '@/components/drv';
 import { QueueBanner } from '@/components/queue-banner';
+import { TruckLink } from '@/components/truck-link';
 import { useAuth } from '@/lib/auth';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
 import { useOfflineQueue } from '@/lib/offline-queue';
 import { useActiveSession, useLiveSeconds, type ActOutcome } from '@/lib/use-session';
 import { useMyLocation } from '@/lib/use-my-location';
+import { useTracking } from '@/lib/tracking/use-tracking';
+import { flushTrack } from '@/lib/tracking/tracker';
+import { isNotCounting, linkState } from '@/lib/tracking/link-state';
 import { etaMinutes, pointInRings, ringsCenter, roadKm, toLatLng, validPt, type Pt } from '@/lib/geo';
 import { fmtKm, fmtPlate, fmtWork, pctOf, pctText } from '@/lib/format';
 import { DEFAULT_CENTER, drv } from '@/theme/tokens';
@@ -94,7 +98,7 @@ type SheetKind = null | 'full' | 'finish' | 'finishEarly' | 'returned' | 'street
 
 function SessionView({ session, plate }: { session: WorkSession; plate: string }) {
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const compact = height < COMPACT_H;
   const focused = useIsFocused();
   const qc = useQueryClient();
@@ -106,6 +110,9 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   const s = active.session ?? session;
   const phase = s.phase;
   const { me } = useMyLocation(focused);
+  const track = useTracking();
+  const link = linkState(s.gps, track.sessionId === s.id ? track.ack : null, track.blocked);
+  const alarm = isNotCounting(link);
 
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [error, setError] = useState<string | null>(null);
@@ -147,7 +154,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   }, [mahalla.data?.mahalla.center, boundary, s.streets]);
 
   const streets = useMemo<MapSessionStreet[]>(
-    () => s.streets.map((st) => ({ id: st.id, path: st.coordinates, done: st.done })),
+    () => s.streets.map((st) => ({ id: st.id, path: st.coordinates, done: st.done && st.verified !== false })),
     [s.streets],
   );
 
@@ -160,6 +167,8 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
 
   const pct = pctOf(s.progress);
   const remaining = Math.max(0, s.streetsTotal - s.streetsDone);
+  /** Qo'lda belgilangan, mashina izi hali tasdiqlamagan. */
+  const unverified = s.streets.filter((st) => st.done && st.verified === false).length;
   // Maket: 100% bo'lmaguncha yakunlash o'chiq. Istisno — ko'chasi yo'q mahalla.
   const canFinish = s.streetsTotal === 0 || remaining === 0;
 
@@ -196,6 +205,17 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
     [showToast, refetchActive],
   );
 
+  const markOne = useCallback(
+    async (id: string) => {
+      const out = await run(() => markStreet(id, true));
+      const now = qc.getQueryData<WorkSession | null>(sessionKeys.active(plate));
+      if (out.result === 'sent' && now?.streets.find((x) => x.id === id)?.verified === false) {
+        showToast(t.streetUnverifiedToast, 5000);
+      }
+    },
+    [run, markStreet, plate, qc, showToast],
+  );
+
   // Chiqindixona qadamlari qaytarib bo'lmaydi va panel darhol keyingi tugmaga
   // almashadi: ikkinchi bosish o'sha joydagi KEYINGI amalga tushmasligi uchun
   // qadam tugaguncha (kamida STEP_HOLD_MS) tugmalar band turadi.
@@ -220,17 +240,17 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
     (id: string) => {
       const st = s.streets.find((x) => x.id === id);
       if (!st) return;
-      if (!st.done) void run(() => markStreet(id, true));
+      if (!st.done) void markOne(id);
       else setSheet({ street: id, done: false });
     },
-    [s.streets, markStreet, run],
+    [s.streets, markOne],
   );
 
   const [reason, setReason] = useState<FinishReason | null>(null);
   const finish = useMutation({
     mutationFn: async (why: FinishReason | undefined) => {
       // Navbatdagi ko'cha belgilari avval yuborilsin (yakunlangan sessiyaga 409 bo'lmasin).
-      await flushNow();
+      await Promise.all([flushNow(), flushTrack()]);
       // Navbat bo'shamadi (tarmoq yo'q / server xatosi): yakunlasak, kechroq
       // yuborilgan ko'cha belgilari 409 bilan jim yo'qolardi.
       if (hasPendingForSession(s.id)) throw new Error('queued-actions');
@@ -299,12 +319,14 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
           <ProgressBar value={s.progress} height={compact ? 10 : 12} />
         </View>
         <InlineStats km={s.distanceKm} base={s.workSeconds} baseAt={dataUpdatedAt} running={s.status === 'active'} />
+        {alarm || (compact && link !== 'truck' && link !== 'phone') ? null : (
         <Text
           className={`${compact ? 'mt-1.5' : 'mt-2.5'} text-center font-m600 text-[14px] leading-[19px] text-ink2`}
           numberOfLines={compact ? 1 : 2}
         >
           {s.streetsTotal === 0 ? t.noStreetsSession : canEdit ? t.tapStreetHint : t.viewOnly}
         </Text>
+        )}
         {canEdit ? (
           <>
             {s.streets.length > 0 ? (
@@ -469,7 +491,8 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
           />
           <View pointerEvents="box-none" className="flex-1 flex-row items-start justify-between">
             <MapCard eyebrow={cardEyebrow.text} eyebrowColor={cardEyebrow.color} title={cardTitle} />
-            <GpsPill label={fmtPlate(s.plate)} live={!!vehiclePt} />
+            {/* Tor ekranda mahalla nomi muhimroq; GPS holati pastdagi panelda. */}
+            {width >= 380 ? <GpsPill label={fmtPlate(s.plate)} live={!alarm && (link === 'truck' || link === 'phone')} /> : null}
           </View>
         </View>
         <View pointerEvents="box-none" className="mt-2">
@@ -499,6 +522,9 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
           elevation: 12,
         }}
       >
+        <View className={compact ? 'mb-2' : 'mb-3'}>
+          <TruckLink state={link} discountedKm={s.gps?.discountedKm} compact={compact} onFix={track.fix} />
+        </View>
         {panel}
       </View>
 
@@ -557,7 +583,9 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         <View className="mt-2 gap-2">
           {[...s.streets]
             .sort((x, y) => Number(x.done) - Number(y.done))
-            .map((st) => (
+            .map((st) => {
+              const checking = st.done && st.verified === false;
+              return (
               <Pressable
                 key={st.id}
                 accessibilityRole="checkbox"
@@ -565,33 +593,34 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
                 accessibilityLabel={st.name}
                 onPress={() => {
                   if (st.done) setSheet({ street: st.id, done: false });
-                  else void run(() => markStreet(st.id, true));
+                  else void markOne(st.id);
                 }}
                 className="min-h-[58px] flex-row items-center rounded-dmd border-[1.5px] px-4 py-2 active:opacity-80"
                 style={{
-                  borderColor: st.done ? drv.brand : drv.line,
-                  backgroundColor: st.done ? drv.accentSoft : drv.white,
+                  borderColor: checking ? drv.warn : st.done ? drv.brand : drv.line,
+                  backgroundColor: checking ? drv.warnSoft : st.done ? drv.accentSoft : drv.white,
                 }}
               >
                 <Ionicons
-                  name={st.done ? 'checkmark-circle' : 'ellipse-outline'}
+                  name={checking ? 'time' : st.done ? 'checkmark-circle' : 'ellipse-outline'}
                   size={26}
-                  color={st.done ? drv.brand : drv.ink3}
+                  color={checking ? drv.warn : st.done ? drv.brand : drv.ink3}
                 />
                 <Text
                   className="ml-3 flex-1 font-m700 text-[17px] leading-[22px]"
-                  style={{ color: st.done ? drv.accentInk : drv.ink }}
+                  style={{ color: checking ? drv.warnInk : st.done ? drv.accentInk : drv.ink }}
                   numberOfLines={2}
                 >
                   {st.name}
                 </Text>
                 {st.done ? (
-                  <Text className="ml-2 font-m700 text-[14px]" style={{ color: drv.accentInk }}>
-                    {t.streetDoneWord}
+                  <Text className="ml-2 font-m700 text-[14px]" style={{ color: checking ? drv.warnInk : drv.accentInk }}>
+                    {checking ? t.streetCheckWord : t.streetDoneWord}
                   </Text>
                 ) : null}
               </Pressable>
-            ))}
+              );
+            })}
         </View>
         <View className="pt-4">
           <DButton label={t.close} variant="ghost" size="md" haptic={false} onPress={() => setSheet(null)} />
@@ -606,6 +635,14 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         tone="amber"
         title={`${t.finishLeftPrefix} ${remaining} ${t.finishLeftSuffix}`}
       >
+        {unverified > 0 ? (
+          <View className="mt-3 flex-row items-center rounded-dmd px-3.5 py-3" style={{ backgroundColor: drv.warnSoft }}>
+            <Ionicons name="time" size={22} color={drv.warn} />
+            <Text className="ml-2.5 flex-1 font-m700 text-[15px] leading-[21px]" style={{ color: drv.warnInk }}>
+              {unverified} {t.unverifiedLeft}
+            </Text>
+          </View>
+        ) : null}
         <Text className="mb-1 mt-2 text-center font-m700 text-[17px] text-ink">{t.finishEarlyAsk}</Text>
         <View accessibilityRole="radiogroup" className="mt-2 gap-2">
           {FINISH_REASONS.map((r) => {

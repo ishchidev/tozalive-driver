@@ -1,6 +1,7 @@
 import React from 'react';
 import { Stack } from 'expo-router';
 import { ModuleGate } from '@/lib/module-gate';
+import { TrackingProvider } from '@/lib/tracking/use-tracking';
 import { drv } from '@/theme/tokens';
 
 // Deep link (masalan /driver/session) to'g'ridan-to'g'ri ochilsa ham ostida
@@ -25,6 +26,7 @@ export const unstable_settings = {
 export default function DriverLayout() {
   return (
     <ModuleGate need="drive">
+      <TrackingProvider>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: drv.bg } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="mahalla/[id]" />
@@ -37,6 +39,7 @@ export default function DriverLayout() {
         <Stack.Screen name="report-chat/[id]" />
         <Stack.Screen name="schedule" />
       </Stack>
+      </TrackingProvider>
     </ModuleGate>
   );
 }

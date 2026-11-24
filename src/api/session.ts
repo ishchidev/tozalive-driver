@@ -1,5 +1,6 @@
 import { api } from '@/lib/api';
 import type { LngLat } from '@/api/mapping';
+import type { TrackAck, TrackPoint } from '@/lib/tracking/track-store';
 
 // ── Ish sessiyasi + poligon (session-contract.md bilan AYNAN sinxron) ────────
 
@@ -20,6 +21,20 @@ export interface SessionStreet {
   done: boolean;
   doneAt: string | null;
   source: 'gps' | 'manual' | null;
+  /** false — qo'lda belgilangan, mashina izi hali tasdiqlamagan (foizga kirmaydi).
+   *  Eski backend'da yo'q (= tasdiqlangan). */
+  verified?: boolean;
+}
+
+/** Mashina trekeri ↔ telefon GPS holati (server tahlili). */
+export interface SessionGps {
+  source: 'tracker' | 'phone' | 'none';
+  phoneState: 'ok' | 'separated' | 'on_foot' | 'mock';
+  trackerAt: string | null;
+  phoneAt: string | null;
+  phoneKm: number;
+  /** Telefon bosgan, lekin hisoblanmagan yo'l. */
+  discountedKm: number;
 }
 
 export interface SessionLandfill {
@@ -58,6 +73,8 @@ export interface WorkSession {
   /** false — `streets[].coordinates` yuborilmagan (`geometry=0` so'rovi).
    *  Eski backend'da yo'q (= to'liq). */
   geometry?: boolean;
+  /** Eski backend'da yo'q. */
+  gps?: SessionGps;
 }
 
 export interface WorkSessionSummary {
@@ -158,6 +175,16 @@ export async function sessionLandfillAction(input: LandfillActionInput, token?: 
   }
   const res = await api.post(`/driver/session/${encodeURIComponent(input.sessionId)}/landfill`, body, auth(token));
   return res.data as WorkSession;
+}
+
+/** Telefon GPS nuqtalari (idempotent: sessiya + soniya). */
+export async function sendTrackPoints(sessionId: string, points: TrackPoint[]): Promise<TrackAck> {
+  const res = await api.post(`/driver/session/${encodeURIComponent(sessionId)}/points`, {
+    // Server telefon soatidagi farqni shundan biladi.
+    sentAt: new Date().toISOString(),
+    points,
+  });
+  return { gpsSource: res.data?.gpsSource ?? null, phoneState: res.data?.phoneState ?? null };
 }
 
 /** Ko'chalar to'liq yurilmay yakunlash sababi (server bilan bir xil ro'yxat). */

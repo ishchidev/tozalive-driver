@@ -24,7 +24,8 @@ async function write(key: string, value: string): Promise<void> {
     await AsyncStorage.setItem(key, value);
     return;
   }
-  await SecureStore.setItemAsync(key, value);
+  // iOS: ekran qulflangan paytda fon GPS yuborilishi uchun (birinchi ochilishdan keyin).
+  await SecureStore.setItemAsync(key, value, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK });
 }
 
 async function remove(key: string): Promise<void> {

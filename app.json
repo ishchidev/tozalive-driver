@@ -48,10 +48,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Xizmat yo'llarini xaritalash uchun GPS joylashuvingizga ruxsat bering.",
+          "locationWhenInUsePermission": "Ish paytida yo'lingizni yozib borish uchun GPS joylashuvingizga ruxsat bering. Ish tugagach yozish to'xtaydi.",
           "locationAlwaysAndWhenInUsePermission": false,
           "isAndroidBackgroundLocationEnabled": false,
-          "isIosBackgroundLocationEnabled": false
+          "isAndroidForegroundServiceEnabled": true,
+          "isIosBackgroundLocationEnabled": true
         }
       ]
     ],

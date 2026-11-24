@@ -49,9 +49,9 @@ function overlay(server: WorkSession | null, actions: QueuedAction[]): WorkSessi
     }
   }
   const streets = streetOver.size
-    ? server.streets.map((s) => (streetOver.has(s.id) ? { ...s, done: streetOver.get(s.id)!, source: 'manual' as const } : s))
+    ? server.streets.map((s) => (streetOver.has(s.id) ? { ...s, done: streetOver.get(s.id)!, source: 'manual' as const, verified: false } : s))
     : server.streets;
-  const streetsDone = streetOver.size ? streets.filter((s) => s.done).length : server.streetsDone;
+  const streetsDone = streetOver.size ? streets.filter((s) => s.done && s.verified !== false).length : server.streetsDone;
   const streetsTotal = server.streetsTotal || streets.length;
   return {
     ...server,

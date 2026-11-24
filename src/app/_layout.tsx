@@ -1,4 +1,5 @@
 import '../global.css';
+import '@/lib/tracking/tracker'; // fon GPS vazifasi (tizim ilovani ekransiz uyg'otishi mumkin)
 import React from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
