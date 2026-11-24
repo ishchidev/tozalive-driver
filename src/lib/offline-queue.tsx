@@ -35,18 +35,22 @@ class StoreLifetime {
 export function OfflineQueueProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const [state, setState] = useState<QueueSnapshot>({ queue: [], failed: [] });
+  // Faqat id va yozish huquqi: token yangilanganda `user` obyekti almashadi,
+  // lekin navbat qayta qurilmasligi kerak (yuborilayotgan amal ikki marta ketardi).
+  const userId = user?.id ?? null;
+  const canEdit = !!user?.canDriveEdit;
   const { store, lifecycle } = useMemo(() => {
     const lifecycle = new StoreLifetime();
-    const key = `driver_offline_queue_v3:${user?.id ?? 'signed-out'}`;
+    const key = `driver_offline_queue_v3:${userId ?? 'signed-out'}`;
     const store = new OfflineQueueStore({
-      load: () => user ? AsyncStorage.getItem(key) : Promise.resolve(null),
+      load: () => userId ? AsyncStorage.getItem(key) : Promise.resolve(null),
       save: (next) => AsyncStorage.setItem(key, JSON.stringify(next)),
       changed: setState,
-      active: () => lifecycle.active && !!user?.canDriveEdit,
+      active: () => lifecycle.active && canEdit,
       newReportId: randomUUID,
       send: async (action, ctx) => {
         const token = await getToken();
-        if (!lifecycle.active || !token || userFromToken(token)?.id !== user?.id) throw new Error('Session changed');
+        if (!lifecycle.active || !token || userFromToken(token)?.id !== userId) throw new Error('Session changed');
         if (action.kind === 'completion.mark') await markCompletion(action.payload, token);
         else if (action.kind === 'completion.undo') await undoCompletion(action.payload, token);
         else if (action.kind === 'report.create') await createReport(action.payload, token);
@@ -74,7 +78,7 @@ export function OfflineQueueProvider({ children }: { children: React.ReactNode }
       },
     });
     return { store, lifecycle };
-  }, [user]);
+  }, [userId, canEdit]);
 
   useEffect(() => {
     lifecycle.start();

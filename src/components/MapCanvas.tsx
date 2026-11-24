@@ -69,6 +69,11 @@ interface Props {
   onEditChange?: (path: LngLat[]) => void;
   /** Berilsa (fitKey o'zgarganda) xarita faqat shu nuqtalarga yaqinlashadi. */
   focus?: LngLat[] | null;
+  /** Mapper chiziqlari qalinligi ko'paytuvchisi (saqlangan / tahrir / jonli
+   *  chiziq). 1 = odatdagi; kichigi — ingichka, kattasi — qalin. */
+  lineScale?: number;
+  /** Mahalla chegarasi (geozona) qalinligi ko'paytuvchisi. 1 = odatdagi. */
+  boundaryScale?: number;
 }
 
 /** Ko'cha holati rangi: tasdiqlangan — yashil, rad — qizil, qoralama — kulrang,
@@ -185,22 +190,27 @@ function buildHtml(center: LatLng): string {
       // under a bright cyan outline reads clearly over green/urban imagery, and
       // stays distinct from the street colours (green/amber/red).
       clearZones();
+      var bk = state.boundaryScale > 0 ? state.boundaryScale : 1;
+      var bw = Math.max(1, Math.round(3 * bk));
       (state.boundary || []).forEach(function(rawRing){
         var ring = clean(rawRing);
         if (ring.length < 3) return;
         // dark casing (contrast halo)
         zonePolys.push(new google.maps.Polygon({
           paths: ring, map: map, clickable: false, zIndex: 1,
-          strokeColor: '#04121C', strokeOpacity: 0.5, strokeWeight: 7,
+          strokeColor: '#04121C', strokeOpacity: 0.5, strokeWeight: bw + 4,
           fillOpacity: 0
         }));
         // bright cyan boundary + faint tint
         zonePolys.push(new google.maps.Polygon({
           paths: ring, map: map, clickable: false, zIndex: 2,
-          strokeColor: '#22E0F5', strokeOpacity: 1, strokeWeight: 3,
+          strokeColor: '#22E0F5', strokeOpacity: 1, strokeWeight: bw,
           fillColor: '#22E0F5', fillOpacity: 0.07
         }));
       });
+      // Mapper chiziqlari qalinligi (foydalanuvchi tanlaydi): w(asosiy px).
+      var k = state.lineScale > 0 ? state.lineScale : 1;
+      function w(n){ return Math.max(1, Math.round(n * k)); }
       // saved streets
       clearSaved();
       savedTappable = !!state.savedTappable;
@@ -209,11 +219,11 @@ function buildHtml(center: LatLng): string {
         if (path.length < 2) return;
         if (s.selected){
           savedLines.push(new google.maps.Polyline({ path: path, map: map, clickable: false, zIndex: 6,
-            strokeColor: '#FFFFFF', strokeOpacity: 0.95, strokeWeight: 13 }));
+            strokeColor: '#FFFFFF', strokeOpacity: 0.95, strokeWeight: w(8) + 5 }));
         }
         savedLines.push(new google.maps.Polyline({
           path: path, map: map, strokeColor: s.color, strokeOpacity: 1, clickable: false,
-          strokeWeight: s.selected ? 8 : 5, zIndex: s.selected ? 7 : 3
+          strokeWeight: w(s.selected ? 8 : 5), zIndex: s.selected ? 7 : 3
         }));
         if (savedTappable && s.id){
           // Keng, deyarli shaffof bosish zonasi — ingichka chiziqni barmoq bilan topish oson.
@@ -237,6 +247,8 @@ function buildHtml(center: LatLng): string {
           });
           lastEditJson = null;
         }
+        editCasing.setOptions({ strokeWeight: w(6) + 6 });
+        editLine.setOptions({ strokeWeight: w(6) });
         var want = JSON.stringify(state.edit.path || []);
         if (want !== lastEditJson){ setEditPath(state.edit.path || []); lastEditJson = want; }
         map.setOptions({ draggableCursor: appendMode ? 'crosshair' : null });
@@ -256,6 +268,8 @@ function buildHtml(center: LatLng): string {
         if (!liveLine){
           liveLine = new google.maps.Polyline({ map: map, strokeColor: '${colors.record}', strokeOpacity: 1, strokeWeight: 6, zIndex: 6 });
         }
+        liveCasing.setOptions({ strokeWeight: w(6) + 10 });
+        liveLine.setOptions({ strokeWeight: w(6) });
         liveCasing.setPath(live);
         liveLine.setPath(live);
       } else {
@@ -282,7 +296,8 @@ function buildHtml(center: LatLng): string {
         var path = clean(st.path);
         if (path.length < 2) return;
         seen[st.id] = true;
-        var color = st.done ? '${drv.accent}' : '#C4CDC6';
+        // Qolgan ko'cha to'q kulrang: och yashil "bajarildi"dan bir qarashda ajraladi.
+        var color = st.done ? '${drv.accent}' : '#5F6E66';
         var e = streetMap[st.id];
         if (!e){
           e = {
@@ -298,7 +313,7 @@ function buildHtml(center: LatLng): string {
         } else {
           e.casing.setPath(path); e.line.setPath(path); e.hit.setPath(path);
         }
-        e.line.setOptions({ strokeColor: color, strokeWeight: st.done ? 8 : 7 });
+        e.line.setOptions({ strokeColor: color, strokeWeight: st.done ? 9 : 6 });
       });
       Object.keys(streetMap).forEach(function(id){
         if (seen[id]) return;
@@ -426,6 +441,8 @@ export function MapCanvas({
   edit,
   onEditChange,
   focus,
+  lineScale,
+  boundaryScale,
 }: Props) {
   const webRef = useRef<WebViewHandle | null>(null);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -469,6 +486,8 @@ export function MapCanvas({
       savedTappable: !!onSavedPress,
       edit: edit ?? null,
       focus: focus ?? null,
+      lineScale: lineScale ?? 1,
+      boundaryScale: boundaryScale ?? 1,
     }),
     [
       live,
@@ -492,6 +511,8 @@ export function MapCanvas({
       selectedId,
       edit,
       focus,
+      lineScale,
+      boundaryScale,
     ],
   );
 

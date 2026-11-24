@@ -1,4 +1,5 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert, BackHandler, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -45,6 +46,19 @@ type EditorTarget =
   | { kind: 'street'; streetId: string }
   | { kind: 'new'; name: string }
   | { kind: 'review' };
+
+/** Xaritadagi chiziqlar qalinligi sozlamasi — telefonda saqlanadi (har kim
+ *  o'ziga qulayini tanlaydi). Yetti bosqich; qiymat — MapCanvas ko'paytuvchisi. */
+const LINE_SETTINGS_KEY = 'mapper_line_settings_v2';
+const LINE_SCALES = [0.4, 0.6, 0.8, 1, 1.3, 1.6, 2] as const;
+const LINE_DEFAULT = 3;
+interface LineSettings {
+  street: number;
+  boundary: number;
+}
+const LINE_SETTINGS_DEFAULT: LineSettings = { street: LINE_DEFAULT, boundary: LINE_DEFAULT };
+const clampLevel = (n: unknown) =>
+  typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < LINE_SCALES.length ? n : LINE_DEFAULT;
 
 type NameModal = { mode: 'new' } | { mode: 'rename'; streetId: string } | null;
 
@@ -123,6 +137,22 @@ function MappingScreen() {
   const [renameValue, setRenameValue] = useState('');
   const [startError, setStartError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [lines, setLines] = useState<LineSettings>(LINE_SETTINGS_DEFAULT);
+  const [linesOpen, setLinesOpen] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem(LINE_SETTINGS_KEY)
+      .then((raw) => {
+        if (!raw) return;
+        const saved = JSON.parse(raw) as Partial<LineSettings> | null;
+        setLines({ street: clampLevel(saved?.street), boundary: clampLevel(saved?.boundary) });
+      })
+      .catch(() => {});
+  }, []);
+  const changeLines = (next: LineSettings) => {
+    haptic.tap();
+    setLines(next);
+    AsyncStorage.setItem(LINE_SETTINGS_KEY, JSON.stringify(next)).catch(() => {});
+  };
 
   const { data: mahalla } = useQuery({
     queryKey: mappingKeys.mahalla(mahallaId!),
@@ -425,6 +455,8 @@ function MappingScreen() {
           onEditChange={onEditChange}
           fitKey={fitKey}
           focus={focus}
+          lineScale={LINE_SCALES[lines.street]}
+          boundaryScale={LINE_SCALES[lines.boundary]}
           fitPadding={{ top: insets.top + 120, right: 40, bottom: 360, left: 40 }}
         />
       </View>
@@ -476,6 +508,71 @@ function MappingScreen() {
           >
             <Ionicons name="close" size={22} color={colors.ink} />
           </Pressable>
+        </View>
+
+        {/* Chiziqlarni sozlash. Tugma DOIM shu joyda turadi: bir bosish ochadi,
+            yana bosish yopadi (ochiqligida "Yopish" deb yoziladi). Oyna uning
+            ostida chiqadi va xaritani to'liq yopmaydi. */}
+        <View className="mt-2 items-end" pointerEvents="box-none">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={linesOpen ? t.lineSettingsClose : t.lineSettings}
+            accessibilityState={{ expanded: linesOpen }}
+            onPress={() => {
+              haptic.tap();
+              setLinesOpen((v) => !v);
+            }}
+            className={`h-12 flex-row items-center rounded-pill px-4 active:opacity-80 ${
+              linesOpen ? 'bg-ink' : 'bg-card/95'
+            }`}
+            style={{ shadowColor: '#0A1F14', shadowOpacity: 0.14, shadowRadius: 8, elevation: 3 }}
+          >
+            <Ionicons
+              name={linesOpen ? 'close' : 'options-outline'}
+              size={20}
+              color={linesOpen ? colors.white : colors.ink}
+            />
+            <Text className={`ml-2 text-[15px] font-extrabold ${linesOpen ? 'text-white' : 'text-ink'}`}>
+              {linesOpen ? t.lineSettingsClose : t.lineSettingsOpen}
+            </Text>
+          </Pressable>
+
+          {linesOpen ? (
+            <View
+              className="mt-2 w-[268px] rounded-card bg-card px-3.5 pb-2 pt-3"
+              style={{ shadowColor: '#0A1F14', shadowOpacity: 0.2, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 6 }}
+            >
+              <Text accessibilityRole="header" className="mb-2.5 text-[16px] font-black text-ink">
+                {t.lineSettings}
+              </Text>
+              <LineStepper
+                label={t.lineStreet}
+                level={lines.street}
+                color={colors.primary}
+                base={5}
+                onChange={(street) => changeLines({ ...lines, street })}
+              />
+              <LineStepper
+                label={t.lineBoundary}
+                level={lines.boundary}
+                color="#12B8CC"
+                base={3}
+                onChange={(boundary) => changeLines({ ...lines, boundary })}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.lineReset}
+                disabled={lines.street === LINE_DEFAULT && lines.boundary === LINE_DEFAULT}
+                onPress={() => changeLines(LINE_SETTINGS_DEFAULT)}
+                className={`h-11 flex-row items-center ${
+                  lines.street === LINE_DEFAULT && lines.boundary === LINE_DEFAULT ? 'opacity-40' : 'active:opacity-60'
+                }`}
+              >
+                <Ionicons name="refresh" size={17} color={colors.body} />
+                <Text className="ml-2 text-[14px] font-bold text-body">{t.lineReset}</Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
 
         {/* GPS quality + connectivity chips */}
@@ -988,6 +1085,57 @@ function ActionTile({
         {label}
       </Text>
     </Pressable>
+  );
+}
+
+/** Bitta chiziq turi uchun qalinlik: − / + va o'rtada xaritadagi bilan bir xil
+ *  qalinlikdagi namuna chiziq (raqam emas — ko'z bilan tanlanadi). */
+function LineStepper({
+  label,
+  level,
+  color,
+  base,
+  onChange,
+}: {
+  label: string;
+  level: number;
+  color: string;
+  /** Odatdagi (1x) qalinlik, px — MapCanvas'dagi bilan bir xil. */
+  base: number;
+  onChange: (level: number) => void;
+}) {
+  const px = Math.max(1, Math.round(base * LINE_SCALES[level]));
+  const atMin = level <= 0;
+  const atMax = level >= LINE_SCALES.length - 1;
+  const step = (icon: 'remove' | 'add', off: boolean, to: number, hint: string) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${hint}`}
+      accessibilityState={{ disabled: off }}
+      disabled={off}
+      onPress={() => onChange(to)}
+      className={`h-11 w-11 items-center justify-center rounded-full border border-line bg-canvas ${
+        off ? 'opacity-35' : 'active:opacity-70'
+      }`}
+    >
+      <Ionicons name={icon} size={22} color={colors.ink} />
+    </Pressable>
+  );
+  return (
+    <View className="mb-2.5">
+      <Text className="mb-1.5 text-[14px] font-bold text-body">{label}</Text>
+      <View className="flex-row items-center">
+        {step('remove', atMin, level - 1, t.lineThinner)}
+        <View
+          accessibilityRole="progressbar"
+          accessibilityValue={{ min: 1, max: LINE_SCALES.length, now: level + 1 }}
+          className="mx-2.5 h-11 flex-1 items-center justify-center rounded-field bg-[#2B3A33]"
+        >
+          <View style={{ width: '78%', height: px, borderRadius: px / 2, backgroundColor: color }} />
+        </View>
+        {step('add', atMax, level + 1, t.lineThicker)}
+      </View>
+    </View>
   );
 }
 

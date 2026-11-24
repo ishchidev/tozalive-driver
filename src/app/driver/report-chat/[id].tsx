@@ -315,14 +315,16 @@ function ReportChatInner() {
   // Saqlangan qoralama va yuborilmagan xabarlar: ochilganda tiklanadi va
   // yuborilmaganlari o'zi qayta yuboriladi (clientRequestId bir xil — ikki
   // marta yozilmaydi).
-  const unsentKey = `${UNSENT_KEY}:${reportId}`;
+  // Foydalanuvchi bo'yicha: bitta telefonda boshqa odam kirsa, oldingisining
+  // yuborilmagan xabari uning nomidan ketmaydi.
+  const unsentKey = `${UNSENT_KEY}:${user?.id ?? 'none'}:${reportId}`;
   const [restored, setRestored] = useState(false);
   const deliverRef = useRef(deliver);
   useEffect(() => {
     deliverRef.current = deliver;
   });
   useEffect(() => {
-    if (!reportId) return;
+    if (!reportId || !user?.id) return;
     let active = true;
     void (async () => {
       try {
@@ -346,7 +348,7 @@ function ReportChatInner() {
     return () => {
       active = false;
     };
-  }, [reportId, unsentKey]);
+  }, [reportId, unsentKey, user?.id]);
   useEffect(() => {
     if (!restored) return;
     const empty = !text && pending.length === 0;

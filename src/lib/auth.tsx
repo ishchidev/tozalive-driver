@@ -40,9 +40,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
 
   const signOut = useCallback(async () => {
+    const token = await getToken().catch(() => null);
     setUser(null);
     queryClient.clear();
     await clearToken();
+    // Serverda ham bekor qilinadi: telefon yo'qolsa yoki boshqa odamga o'tsa,
+    // eski token ishlamasin. Internet bo'lmasa jim o'tadi — chiqish to'xtamaydi.
+    if (token) {
+      void api
+        .post('/auth/logout', undefined, { headers: { Authorization: `Bearer ${token}` }, timeout: 5000 })
+        .catch(() => {});
+    }
   }, []);
 
   useEffect(() => {

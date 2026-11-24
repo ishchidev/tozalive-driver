@@ -2,7 +2,9 @@ import { searchMatches } from '@/lib/search-fold';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -113,7 +115,7 @@ function MahallaRow({ item, onPress }: { item: Mahalla; onPress: () => void }) {
 
 function MapperHomeScreen() {
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
   const canRecord = !!user?.canRecord; // mapping:edit — yangi mahalla qo'shish
   const [search, setSearch] = useState('');
   const [tuman, setTuman] = useState<string | null>(null);
@@ -166,6 +168,17 @@ function MapperHomeScreen() {
     onError: () => setAddError(t.addMahallaFailed),
   });
 
+  const askSignOut = () => {
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm(t.signOutConfirmTitle)) void signOut();
+      return;
+    }
+    Alert.alert(t.signOutConfirmTitle, undefined, [
+      { text: t.cancel, style: 'cancel' },
+      { text: t.signOutConfirmYes, style: 'destructive', onPress: () => void signOut() },
+    ]);
+  };
+
   const openAdd = () => {
     setNewName('');
     setNewTuman('');
@@ -208,9 +221,27 @@ function MapperHomeScreen() {
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top + 12 }}>
       <View className="px-5">
         <View className="flex-row items-center">
-          <Pressable onPress={() => router.back()} className="mr-2 py-2 pr-2 active:opacity-60">
-            <Ionicons name="chevron-back" size={26} color={colors.ink} />
-          </Pressable>
+          {/* Faqat xaritalovchi roli bo'lsa orqada ekran yo'q — "orqaga" o'rnida
+              tizimdan chiqish turadi (boshqa joyda chiqish tugmasi yo'q). */}
+          {router.canGoBack() ? (
+            <Pressable
+              onPress={() => router.back()}
+              accessibilityRole="button"
+              accessibilityLabel={t.back}
+              className="mr-2 h-12 w-10 justify-center active:opacity-60"
+            >
+              <Ionicons name="chevron-back" size={26} color={colors.ink} />
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={askSignOut}
+              accessibilityRole="button"
+              accessibilityLabel={t.signOut}
+              className="mr-2 h-12 w-12 items-center justify-center rounded-pill border border-line bg-card active:opacity-60"
+            >
+              <Ionicons name="log-out-outline" size={22} color={colors.ink} />
+            </Pressable>
+          )}
           <View className="flex-1">
             <Text
               className="text-[12px] font-extrabold uppercase tracking-[2px] text-primary"

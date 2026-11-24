@@ -269,6 +269,11 @@ function DriverReportInner() {
   };
 
   const pct = session ? pctOf(session.progress) : null;
+  // Dispetcher javob bergan xabarlar formaning ustida turadi — haydovchi
+  // ularni pastga aylantirib qidirmaydi. Qolganlari odatdagidek pastda.
+  const recent = (reports.data ?? []).slice(0, 10);
+  const replied = recent.filter((r) => (r.unreadCount ?? 0) > 0);
+  const others = recent.filter((r) => (r.unreadCount ?? 0) === 0);
 
   // ── DRV-13: yuborildi / navbatda ─────────────────────────────────────────
   if (sent) {
@@ -349,6 +354,15 @@ function DriverReportInner() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        {!breakdown && replied.length > 0 ? (
+          <View className="mb-4">
+            <Text accessibilityRole="header" className="mb-2.5 font-m800 text-[17px] text-[#B02A2A]">
+              {t.repliesTitle}
+            </Text>
+            {replied.map((r) => <RecentReport key={r.id} r={r} />)}
+          </View>
+        ) : null}
+
         {/* Kontekst: qaysi mashina / mahalla — ma'lumot, ogohlantirish emas:
             qizil faqat nosozlik rejimida. */}
         <View
@@ -440,7 +454,7 @@ function DriverReportInner() {
           <Toggle value={attachLoc} on={drv.brand} off="#C3CEC8" />
         </Pressable>
 
-        {!breakdown ? (
+        {!breakdown && !(replied.length > 0 && others.length === 0) ? (
           <>
             <View className="mb-2.5 mt-7 flex-row items-center justify-between">
               <Text accessibilityRole="header" className="font-m700 text-[15px] text-ink2">{t.recentReports}</Text>
@@ -453,10 +467,10 @@ function DriverReportInner() {
               <DCard>
                 <StateView icon="cloud-offline-outline" tone="red" title={t.loadFailed} action={t.retry} onAction={() => reports.refetch()} />
               </DCard>
-            ) : (reports.data?.length ?? 0) === 0 ? (
+            ) : others.length === 0 ? (
               <Text className="font-m500 text-[15px] text-ink2">{t.noReports}</Text>
             ) : (
-              (reports.data ?? []).slice(0, 10).map((r) => <RecentReport key={r.id} r={r} />)
+              others.map((r) => <RecentReport key={r.id} r={r} />)
             )}
           </>
         ) : null}
