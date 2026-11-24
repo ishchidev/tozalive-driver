@@ -1,4 +1,4 @@
-# TOZALIVE-DRIVER
+# tozalive-driver
 
 Field app for the TOZALIVE platform. One app, two permission-gated modules:
 
@@ -7,13 +7,14 @@ Field app for the TOZALIVE platform. One app, two permission-gated modules:
 - **HAYDOVCHI (Driver)** — vehicle selection, daily stops, weekly schedule,
   mahalla maps, completion/undo and problem reports.
 
-Built with Expo SDK 57, Expo Router, TypeScript, NativeWind, TanStack Query,
-`react-native-maps` (Google Maps), `expo-location`. Runs in **Expo Go on Android**.
+Built with Expo SDK 58, React Native 0.88, Expo Router, TypeScript, NativeWind, TanStack Query,
+`react-native-maps` (Google Maps), `expo-location`, `expo-task-manager`. Runs in **Expo Go on Android**
+(background GPS needs a dev or release build, see below).
 
 ## Architecture
 
 - **Auth** — reuses the existing TOZALIVE staff login `POST /auth/login`
-  (`{email, password}` → `{accessToken}`). The JWT carries `role` + per-user
+  (`{username | phone, password}` → `{accessToken, refreshToken}`). The JWT carries `role` + per-user
   `permissions[]`. The app decodes it client-side to pick the module; the
   **backend gateway is the real enforcement point**.
 - **Access model** (backend RBAC catalog, `@toza/contracts`):
@@ -32,20 +33,21 @@ Built with Expo SDK 57, Expo Router, TypeScript, NativeWind, TanStack Query,
 
 ## Prerequisites
 
-1. TOZALIVE backend running (see `backend/`), incl. the new mapping service:
+1. TOZALIVE backend running ([tozalive-backend](https://github.com/ishchidev/tozalive-backend) or `backend/` in
+   [tozahudud-platform](https://github.com/ishchidev/tozahudud-platform)), incl. the mapping service:
    ```bash
-   cd backend
+   cd tozalive-backend
    yarn dev:backend        # starts all 9 services incl. mapping:3008
    ```
 2. For an existing platform database, apply only the additive driver migration:
    ```bash
-   cd backend
+   cd tozalive-backend
    yarn db:driver
    ```
    `db:push` below is only for a brand-new disposable local database. Do not run
    a broad schema push on an existing PostGIS database. Fresh local setup:
    ```bash
-   cd backend
+   cd tozalive-backend
    yarn db:push            # creates mapping_sessions / mapping_points / service_streets
    yarn db:mapping         # adds the PostGIS LineString column + GIST indexes (014_mapping.sql)
    yarn db:driver          # driver reports/completions and offline request idempotency (015_driver.sql)
@@ -55,8 +57,7 @@ Built with Expo SDK 57, Expo Router, TypeScript, NativeWind, TanStack Query,
 ## Run (Expo Go, Android)
 
 ```bash
-cd driver
-npm install
+npm ci
 npx expo start            # scan the QR with Expo Go on your Android phone
 ```
 
@@ -99,6 +100,18 @@ one `clientRequestId` UUID, protected by the server's per-reporter unique index.
 A failed device-storage write is shown as failure, never as safely queued.
 Device loss or clearing app storage still removes locally pending work.
 
+## Phone GPS tracking
+
+During a work session the app records the phone's position next to the truck tracker
+(`src/lib/tracking`): `tracker.ts` runs the location task, `track-store.ts` keeps unsent
+points on the device, `link-state.ts` decides what the driver sees.
+
+- Points go to `POST /driver/session/:id/points` (idempotent per session and second) and
+  need a mapping service that has this endpoint. Other new response fields are optional.
+- Tracking stops when the session ends or the user signs out.
+- Expo Go and web track only while the app is open. Background tracking needs a dev or
+  release build, because it uses a foreground service (Android) and background location (iOS).
+
 ## Verification
 
 ```bash
@@ -110,3 +123,24 @@ npm test
 Regression tests cover ordering while new actions arrive, offline mark/undo,
 service-day rollover, authentication expiry, stopped owners, report idempotency
 keys, bounded retries, restore/enqueue races and storage failure recovery.
+
+## CI and repositories
+
+`ci.yml` runs typecheck and tests when the repo variable `CI_ENABLED` is `true`. There is no store or OTA
+deploy yet (no `eas.json`). In the platform checkout this repo lives in `driver/` as a nested repository:
+
+```bash
+git clone https://github.com/ishchidev/tozalive-driver.git driver
+```
+
+### Project repositories
+
+| Repo | Vazifasi |
+|---|---|
+| [tozalive-backend](https://github.com/ishchidev/tozalive-backend) | Backend: NestJS servislar, umumiy paketlar, Prisma sxema |
+| [tozalive-admin](https://github.com/ishchidev/tozalive-admin) | Admin panel (Next.js) |
+| [tozalive-app](https://github.com/ishchidev/tozalive-app) | Aholi ilovasi (Expo) |
+| **tozalive-driver** | Haydovchi va xaritalash ilovasi (Expo) |
+| [tozahudud-landing](https://github.com/ishchidev/tozahudud-landing) | Sayt: tozalive.uz (Next.js) |
+| [tozahudud-devops](https://github.com/ishchidev/tozahudud-devops) | Helm, ArgoCD, muhit sozlamalari |
+| [tozahudud-platform](https://github.com/ishchidev/tozahudud-platform) | Asosiy monorepo: prod admin, backend va aholi ilovasi hozircha shundan chiqadi |
