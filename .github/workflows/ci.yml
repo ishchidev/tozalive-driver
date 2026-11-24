@@ -1,24 +1,61 @@
 name: CI
+# Har push va PR: tiplar, lint, testlar, Android bundle, zaifliklar. Hech narsa chiqarmaydi (chiqarish — release.yml, qo'lda).
 
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md"]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
-    if: vars.CI_ENABLED == 'true'
+    name: "test"
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
+      - name: Chiqarish tekshiruvi testlari
+        run: node --test .github/scripts/*.test.cjs
+      # Metro bundle: import/asset xatolari telefonga yetmasdan shu yerda chiqadi.
+      - name: Android bundle
+        env:
+          EXPO_PUBLIC_API_URL: https://api.tozalive.uz/api/v1
+          EXPO_NO_TELEMETRY: "1"
+        run: npx --no-install expo export --platform android --output-dir "$RUNNER_TEMP/bundle"
+
+  # Tuzatishi bor HIGH/CRITICAL — yiqiladi (platform repo siyosati bilan bir xil: docs/production-v2/TRIVY.md).
+  trivy:
+    name: "trivy"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
