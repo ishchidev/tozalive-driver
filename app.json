@@ -9,13 +9,13 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.tozalive.driver",
+      "bundleIdentifier": "uz.tozalive.driver",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "com.tozalive.driver",
+      "package": "uz.tozalive.driver",
       "adaptiveIcon": {
         "backgroundColor": "#06291E",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
