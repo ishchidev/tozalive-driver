@@ -80,6 +80,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm ci --ignore-scripts --prefix .github/tools/eas
+      # Bepul tekshiruv: token yaroqli va app.json dagi loyiha (owner, projectId) shu tokenga ochiq. Yo'q bo'lsa — build boshlanmaydi.
+      - name: Expo loyihasiga kirish
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: '"$EAS" project:info'
       - name: Build (sinov)
         if: inputs.profile == 'preview'
         env:
