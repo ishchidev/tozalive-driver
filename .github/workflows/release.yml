@@ -67,9 +67,8 @@ jobs:
       matrix:
         platform: ${{ fromJSON(inputs.platform == 'all' && '["android","ios"]' || format('["{0}"]', inputs.platform)) }}
     env:
-      # Sinalgan versiya qotirilgan (EXPO_TOKEN shu jarayonga beriladi — "latest" emas).
-      EAS_CLI: eas-cli@27.5.0
-      PROFILE: ${{ inputs.profile }}
+      # eas-cli va uning hamma bog'liqliklari lockfile bilan qotirilgan; o'rnatish sirsiz va install skriptlarisiz.
+      EAS: .github/tools/eas/node_modules/.bin/eas
       PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v5
@@ -80,11 +79,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm ci --ignore-scripts --prefix .github/tools/eas
       - name: Build (sinov)
         if: inputs.profile == 'preview'
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx --yes "$EAS_CLI" build --platform "$PLATFORM" --profile preview --non-interactive --no-wait
+        run: '"$EAS" build --platform "$PLATFORM" --profile preview --non-interactive --no-wait'
       - name: Build va do'konga yuborish
         if: inputs.profile == 'production'
         env:
@@ -106,4 +106,6 @@ jobs:
             node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" "$KEY" 2>/dev/null || { echo "::error::GOOGLE_SERVICE_ACCOUNT_KEY yaroqli JSON emas"; exit 1; }
           fi
           node .github/scripts/release-check.cjs "$PLATFORM" production --apply "$KEY"
-          npx --yes "$EAS_CLI" build --platform "$PLATFORM" --profile production --non-interactive --no-wait --auto-submit
+          # Kalit fayl orqali berildi — eas jarayonining muhitida ortiqcha sirlar qolmasin.
+          unset GOOGLE_SERVICE_ACCOUNT_KEY APPLE_ID APPLE_APP_SPECIFIC_PASSWORD
+          "$EAS" build --platform "$PLATFORM" --profile production --non-interactive --no-wait --auto-submit
