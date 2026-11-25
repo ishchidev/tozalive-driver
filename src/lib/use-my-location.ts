@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import * as Location from 'expo-location';
 import type { LatLng } from '@/api/mapping';
+import { locationPermission } from '@/lib/location-permission';
 
 /** Joylashuv nega kelmayapti: ruxsat berilmagan yoki telefonda GPS o'chiq. */
 export type LocationBlock = 'permission' | 'off';
@@ -19,6 +20,8 @@ export function useMyLocation(enabled = true): {
   /** Oshirilsa — ruxsat va GPS qayta tekshiriladi. */
   const [attempt, setAttempt] = useState(0);
   const canAskAgain = useRef(true);
+  /** Ruxsat oynasi: birinchi marta va tugma bosilganda; ilovaga qaytganda faqat tekshiriladi. */
+  const ask = useRef(true);
 
   useEffect(() => {
     if (!enabled) return;
@@ -26,7 +29,9 @@ export function useMyLocation(enabled = true): {
     let sub: Location.LocationSubscription | null = null;
     (async () => {
       try {
-        const perm = await Location.requestForegroundPermissionsAsync();
+        const askNow = ask.current;
+        ask.current = false;
+        const perm = await locationPermission(askNow);
         if (!active) return;
         canAskAgain.current = perm.canAskAgain;
         if (perm.status !== 'granted') {
@@ -83,6 +88,7 @@ export function useMyLocation(enabled = true): {
       } catch {
         // Rad etildi — holat o'zgarmaydi, tugma joyida qoladi.
       }
+      ask.current = true;
       setAttempt((n) => n + 1);
     })();
   }, [blocked]);

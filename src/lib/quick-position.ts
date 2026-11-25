@@ -1,4 +1,5 @@
 import * as Location from 'expo-location';
+import { locationPermission } from '@/lib/location-permission';
 
 /** Oxirgi ma'lum joylashuv shu yoshdan eski bo'lmasa — darhol ishlatiladi. */
 const FRESH_MS = 2 * 60_000;
@@ -13,7 +14,7 @@ const WAIT_MS = 8_000;
  */
 export async function quickPosition(): Promise<{ lat: number; lng: number } | null> {
   try {
-    const perm = await Location.requestForegroundPermissionsAsync();
+    const perm = await locationPermission();
     if (perm.status !== 'granted') return null;
 
     const last = await Location.getLastKnownPositionAsync({ maxAge: FRESH_MS }).catch(() => null);

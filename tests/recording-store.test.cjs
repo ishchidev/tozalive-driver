@@ -67,9 +67,9 @@ function setup(stored = {}) {
         removeItem: async (k) => { calls.saved.delete(k); },
       },
     },
+    '../location-permission': { locationPermission: async () => ({ status: 'granted' }) },
     'expo-location': {
       Accuracy: { BestForNavigation: 6 },
-      requestForegroundPermissionsAsync: async () => ({ status: 'granted' }),
       hasServicesEnabledAsync: async () => true,
       watchPositionAsync: async (_o, cb) => { gps.onFix = cb; return { remove() { gps.onFix = null; } }; },
     },
