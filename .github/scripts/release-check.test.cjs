@@ -28,6 +28,18 @@ test('preview: do\'kon kalitlari ham, ruxsat ham shart emas', () => {
   assert.deepEqual(run({ profile: 'preview', env: { EXPO_TOKEN: 'x' } }), []);
 });
 
+test('aab: faqat Android, do\'kon kalitisiz; production sozlamasi tekshiriladi', () => {
+  const only = { EXPO_TOKEN: 'x' };
+  assert.deepEqual(run({ profile: 'aab', platform: 'android', env: only }), []);
+  for (const platform of ['ios', 'all']) {
+    assert.ok(run({ profile: 'aab', platform, env: only }).some((e) => e.includes('aab')), platform);
+  }
+  const e = eas();
+  e.build.production.env = {};
+  assert.ok(run({ profile: 'aab', platform: 'android', env: only, eas: e }).some((x) => x.includes('EXPO_PUBLIC_API_URL')));
+  assert.ok(run({ profile: 'aab', platform: 'android', env: {} }).some((x) => x.includes('EXPO_TOKEN')));
+});
+
 test('production ruxsatsiz (RELEASE_ENABLED != true) chiqmaydi', () => {
   for (const v of [undefined, '', 'false', 'TRUE']) {
     assert.ok(run({ env: { ...env(), RELEASE_ENABLED: v } }).some((e) => e.includes('DRIVER_RELEASE_ENABLED')), String(v));
