@@ -18,12 +18,8 @@ module.exports = ({ config: base }) => {
         ...(key ? { googleMaps: { apiKey: key } } : {}),
       },
     },
-    ios: {
-      ...base.ios,
-      config: {
-        ...(base.ios && base.ios.config),
-        ...(key ? { googleMapsApiKey: key } : {}),
-      },
-    },
+    // iOS'da native kalit berilmaydi: xarita WebView'da. Kalit berilsa Expo
+    // `react-native-google-maps` podini qo'shadi, react-native-maps 1.29 da u yo'q
+    // va `pod install` yiqiladi.
   };
 };

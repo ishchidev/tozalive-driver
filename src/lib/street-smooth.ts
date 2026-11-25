@@ -71,3 +71,8 @@ export function smoothStreet(path: Pt[]): Pt[] {
   out[out.length - 1] = path[path.length - 1];
   return out;
 }
+
+/** Xarita sahifasi faqat {lat,lng} ni tushunadi: [lng,lat] juftlik jimgina tashlab yuboriladi. */
+export function toMapPoints(path: Pt[] | null | undefined): { lat: number; lng: number }[] {
+  return (path ?? []).map(([lng, lat]) => ({ lat, lng }));
+}

@@ -21,6 +21,7 @@ const JOURNAL_KEY = 'driver_active_session_v1';
 const BATCH_MAX = 200; // points per HTTP batch
 const FLUSH_EVERY_MS = 5000; // periodic sync cadence
 const KEEP_AWAKE_TAG = 'street-recording';
+const MIN_POINTS = 2; // bundan kam nuqta — chiziq emas, saqlab bo'lmaydi
 const SETTLE_EVERY_MS = 15000; // qoralamani serverga yetkazish urinishlari oralig'i
 const SETTLE_MAX_TRIES = 40; // ~10 daqiqa; keyingi ilova ochilishida yana urinadi
 
@@ -47,6 +48,10 @@ interface Journal {
   finished?: boolean;
 }
 
+/** Yozish boshlanmasa — sabab kodi (matnni ekran tanlangan tilda ko'rsatadi). */
+export type StartError = 'busy' | 'permission' | 'off' | 'network' | 'gps' | 'session';
+export type StartResult = { ok: true } | { ok: false; error: StartError };
+
 export interface RecorderState {
   status: RecordingStatus;
   sessionId: string | null;
@@ -60,7 +65,7 @@ export interface RecorderState {
   online: boolean;
   syncing: boolean;
   hasUnsynced: boolean;
-  start: (mahallaId: string) => Promise<{ ok: boolean; error?: string }>;
+  start: (mahallaId: string) => Promise<StartResult>;
   /** `empty` — birorta GPS nuqta yozilmagan (saqlaydigan narsa yo'q, qoralama yopildi). */
   stop: () => Promise<{ empty: boolean }>;
   discard: () => Promise<void>;
@@ -263,25 +268,25 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const start = useCallback(
-    async (mahallaId: string) => {
+    async (mahallaId: string): Promise<StartResult> => {
       // Tugallanmagan chizish (yoki tiklangan qoralama) bor — ustidan yozilsa
       // nuqtalari yo'qoladi va eski GPS kuzatuvchisi to'xtamay qoladi.
       if (journal.current) {
-        return { ok: false, error: 'Avvalgi chizish tugallanmagan — avval uni saqlang yoki bekor qiling.' };
+        return { ok: false, error: 'busy' };
       }
       const perm = await Location.requestForegroundPermissionsAsync();
       if (perm.status !== 'granted') {
-        return { ok: false, error: 'GPS ruxsati berilmadi' };
+        return { ok: false, error: 'permission' };
       }
       if (!(await Location.hasServicesEnabledAsync().catch(() => true))) {
-        return { ok: false, error: 'Telefonda joylashuv (GPS) o‘chiq — yoqib, qayta urinib ko‘ring.' };
+        return { ok: false, error: 'off' };
       }
       let session;
       try {
         session = await startSession(mahallaId, await ownerToken());
-        if (!active.current) return { ok: false, error: 'Session changed' };
+        if (!active.current) return { ok: false, error: 'session' };
       } catch {
-        return { ok: false, error: 'Sessiya ochilmadi (server bilan aloqa yo‘q)' };
+        return { ok: false, error: 'network' };
       }
       journal.current = {
         sessionId: session.id,
@@ -318,10 +323,10 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
         await AsyncStorage.removeItem(storageKey).catch(() => {});
         setStatus('idle');
         finishSession(session.id, 0, 0, await ownerToken()).catch(() => {});
-        return { ok: false, error: 'GPS ishga tushmadi — joylashuvni yoqib, qayta urinib ko‘ring.' };
+        return { ok: false, error: 'gps' };
       }
 
-      if (!active.current) { subscription.remove(); return { ok: false, error: 'Session changed' }; }
+      if (!active.current) { subscription.remove(); return { ok: false, error: 'session' }; }
       watcher.current = subscription;
 
       durationTimer.current = setInterval(() => {
@@ -364,8 +369,8 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
     }
     stopTimers();
     const j = journal.current;
-    if (!j || j.points.length === 0) {
-      // GPS nuqta bermadi: ko'rib chiqadigan narsa yo'q. Qoralama qolsa, keyingi
+    if (!j || j.points.length < MIN_POINTS) {
+      // Chiziq chiqmadi: ko'rib chiqadigan narsa yo'q. Qoralama qolsa, keyingi
       // chizish "avvalgisi tugallanmagan" deb bloklanardi va uni yopadigan tugma yo'q.
       await discard();
       return { empty: true };
@@ -395,8 +400,13 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
         const raw = user ? await AsyncStorage.getItem(storageKey) : null;
         if (!raw || !active.current) return;
         const j = JSON.parse(raw) as Journal;
-        if (!j?.points?.length) return;
+        if (!j?.points) return;
         journal.current = j;
+        if (j.points.length < MIN_POINTS) {
+          // Uzilib qolgan, lekin chizig'i yo'q yozuv: tiklanmaydi, server sessiyasi yopiladi.
+          await discard();
+          return;
+        }
         setSessionInfo({ sessionId: j.sessionId, mahallaId: j.mahallaId });
         setCoordinates(payloadsToLatLng(j.points));
         setDistance(j.distanceMeters);

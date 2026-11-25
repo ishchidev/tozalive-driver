@@ -103,7 +103,7 @@ function MahallaRow({ item, onPress }: { item: Mahalla; onPress: () => void }) {
             </View>
           ) : null}
           <Text className="text-[12px] text-muted">
-            {item.streetCount} {t.mappedStreets.toLowerCase()}
+            {item.streetCount} {t.streetsUnit}
           </Text>
         </View>
       </View>
@@ -288,7 +288,7 @@ function MapperHomeScreen() {
 
         <View className="mt-4 flex-row gap-3">
           <StatCard icon="map" value={String((data ?? []).length)} label={t.assignedAreas} />
-          <StatCard icon="git-branch" value={String(totalStreets)} label={t.mappedStreets} />
+          <StatCard icon="git-branch" value={String(totalStreets)} label={t.streetsRow} />
         </View>
 
         <View className="mt-4 mb-2 flex-row items-center rounded-field border border-line bg-card px-3">

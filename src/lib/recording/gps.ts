@@ -10,6 +10,15 @@ export const JITTER_SPEED_MS = 1.2; // treat as stationary below ~4.3 km/h
  *  qulfidan keyingi eski/noto'g'ri fix), ko'chaga chiziq sifatida yozilmaydi. */
 export const MAX_JUMP_SPEED_MS = 40;
 
+/** Chizuvchiga ko'rsatiladigan signal holati (raqam emas, so'z uchun).
+ *  `bad` aynan nuqtalar tashlab yuborilayotgan paytga to'g'ri keladi. */
+export type SignalState = 'search' | 'good' | 'weak' | 'bad';
+export function signalState(accuracy: number | null): SignalState {
+  if (accuracy == null) return 'search';
+  if (accuracy > MAX_ACCURACY_M) return 'bad';
+  return accuracy > WEAK_ACCURACY_M ? 'weak' : 'good';
+}
+
 const R = 6371000; // Earth radius (m)
 
 /** Haversine distance in meters between two coordinates. */

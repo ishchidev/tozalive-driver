@@ -23,8 +23,9 @@ import { KeyboardSafeModal } from '@/components/keyboard-safe-modal';
 import { Button, StatBlock } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { ModuleGate } from '@/lib/module-gate';
-import { useRecorder } from '@/lib/recording/recording-store';
-import { fmtAccuracy, fmtDistance, fmtDuration } from '@/lib/format';
+import { useRecorder, type StartError } from '@/lib/recording/recording-store';
+import { signalState, type SignalState } from '@/lib/recording/gps';
+import { fmtDistance, fmtDuration } from '@/lib/format';
 import { colors, DEFAULT_CENTER } from '@/theme/tokens';
 import { t, tf } from '@/lib/i18n';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
@@ -104,11 +105,14 @@ function splitDistance(m: number): { value: string; unit: string } {
     : { value: String(Math.round(m)), unit: 'm' };
 }
 
-/** Average pace (km/h) from distance & elapsed time — a live "how fast" cue. */
-function avgSpeedKmh(distanceM: number, durationS: number): string {
-  if (durationS < 3 || distanceM <= 0) return '0';
-  return ((distanceM / durationS) * 3.6).toFixed(0);
-}
+const START_ERROR: Record<StartError, string> = {
+  get busy() { return t.startBusy; },
+  get permission() { return t.startPermission; },
+  get off() { return t.startOff; },
+  get network() { return t.startNetwork; },
+  get gps() { return t.startGps; },
+  get session() { return t.startNetwork; },
+};
 
 const toLatLngs = (path: LngLat[]): LatLng[] => path.map(([lng, lat]) => ({ latitude: lat, longitude: lng }));
 const EMPTY: LatLng[] = [];
@@ -328,7 +332,7 @@ function MappingScreen() {
     setReviewPath(null);
     const res = await rec.start(mahallaId!);
     if (!res.ok) {
-      setStartError(res.error ?? 'Xatolik');
+      setStartError(START_ERROR[res.error]);
       return;
     }
     haptic.press();
@@ -444,8 +448,7 @@ function MappingScreen() {
       : phase === 'review' ? `review:${rec.sessionId ?? ''}`
         // Chegara, ko'chalar va panel tayyor bo'lgach (har biri alohida keladi) qayta moslanadi.
         : `all:${mahalla?.boundary?.length ?? 0}:${streets ? 1 : 0}:${sheetH}`;
-  // Yuqori qator 44 px; yozish va ko'rib chiqishda ostida GPS belgisi ham bor.
-  const padTop = insets.top + (phase === 'recording' || phase === 'review' ? 108 : 68);
+  const padTop = insets.top + 68;
   const fitPadding = useMemo(
     () => ({ top: padTop, right: 24, bottom: (editing ? 236 : sheetH || 320) + 20, left: 24 }),
     // Tahrirda panel balandligi xato matni bilan o'zgaradi — xarita qimirlamasin.
@@ -593,17 +596,6 @@ function MappingScreen() {
             </View>
           ) : null}
         </View>
-
-        {/* GPS quality + connectivity chips */}
-        {phase === 'recording' || phase === 'review' ? (
-          <View className="mt-2 flex-row gap-2" pointerEvents="none">
-            <GpsChip accuracy={rec.lastAccuracy} weak={rec.weakGps} recording={phase === 'recording'} />
-            {phase === 'recording' && !rec.online && (
-              <StatusChip icon="cloud-offline" text={t.offline} tone="record" />
-            )}
-            {rec.syncing && <StatusChip icon="sync" text={t.syncing} tone="primary" />}
-          </View>
-        ) : null}
       </View>
 
       {/* BOTTOM sheet */}
@@ -630,7 +622,7 @@ function MappingScreen() {
               <>
                 {/* Qisqa yakuniy statistika */}
                 <View className="mb-4 flex-row">
-                  <StatBlock label={t.streetsShort} value={String(streets.length)} accent="primary" />
+                  <StatBlock label={t.streetsRow} value={String(streets.length)} accent="primary" />
                   <StatBlock label={t.totalLength} value={fmtDistance(totalLength)} />
                   <StatBlock label={t.approved} value={String(approvedCount)} />
                 </View>
@@ -712,7 +704,7 @@ function MappingScreen() {
                   {editor.kind === 'new' ? `${t.editorNewTitle}: ${editor.name}` : t.editorTitle}
                 </Text>
                 <Text className="text-[12px] font-semibold text-muted" style={{ fontVariant: ['tabular-nums'] }}>
-                  {fmtDistance(editLength)} · {history.path.length} {t.pointsShort}
+                  {fmtDistance(editLength)}
                 </Text>
               </View>
             </View>
@@ -810,25 +802,23 @@ function MappingScreen() {
                   {splitDistance(rec.distanceMeters).unit}
                 </Text>
               </View>
-              <Text className="mt-1 text-[11px] font-bold uppercase tracking-[2px] text-muted">
+              <Text className="mt-1 text-[15px] font-bold text-muted">
                 {t.distance}
               </Text>
             </View>
 
-            {/* Secondary metrics */}
-            <View className="mb-4 flex-row gap-2.5">
-              <HudMetric icon="git-commit-outline" value={String(rec.pointCount)} label={t.points} />
-              <HudMetric icon="speedometer-outline" value={avgSpeedKmh(rec.distanceMeters, rec.durationSeconds)} label={`${t.speedAvg}, km/h`} />
-              <HudMetric
-                icon="locate"
-                value={rec.lastAccuracy != null ? fmtAccuracy(rec.lastAccuracy) : '—'}
-                label={t.accuracy}
-                tone={rec.weakGps ? 'record' : 'default'}
-              />
-            </View>
+            <SignalLine state={signalState(rec.lastAccuracy)} />
+            {!rec.online ? (
+              <View className="mb-3 flex-row items-center justify-center">
+                <Ionicons name="cloud-offline-outline" size={17} color={colors.body} />
+                <Text className="ml-2 text-[14px] font-semibold leading-[19px] text-body">{t.offline}</Text>
+              </View>
+            ) : null}
 
             {/* Finish — large, unmistakable */}
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.finishDrawing}
               onPress={finishRecording}
               className="h-16 flex-row items-center justify-center rounded-field bg-record active:opacity-90"
               style={{ shadowColor: colors.record, shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 5 }}
@@ -851,10 +841,8 @@ function MappingScreen() {
               </View>
               <View className="flex-1">
                 <Text className="text-[15px] font-black text-ink">{t.drawingDone}</Text>
-                <Text className="text-[12px] text-muted">
-                  {reviewPath
-                    ? `${fmtDistance(lineLengthMeters(reviewPath))} · ${reviewPath.length} ${t.pointsShort}`
-                    : `${fmtDistance(rec.distanceMeters)} · ${fmtDuration(rec.durationSeconds)} · ${rec.pointCount} ${t.pointsShort}`}
+                <Text className="text-[14px] font-semibold text-muted">
+                  {t.streetLength}: {fmtDistance(lineLengthMeters(reviewPath ?? recPath))}
                 </Text>
               </View>
               <Pressable
@@ -1030,7 +1018,7 @@ function StreetDetail({
         <View className="flex-1">
           <Text className="text-[18px] font-black text-ink" numberOfLines={2}>{street.name}</Text>
           <Text className="mt-0.5 text-[13px] font-semibold text-muted">
-            {fmtDistance(street.lengthMeters)} · {(street.coordinates ?? []).length} {t.pointsShort}
+            {fmtDistance(street.lengthMeters)}
             {mine ? ` · ${t.ofMine}` : ''}
           </Text>
         </View>
@@ -1240,82 +1228,34 @@ function ModeOption({
   );
 }
 
-function HudMetric({
-  icon,
-  value,
-  label,
-  tone = 'default',
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  value: string;
-  label: string;
-  tone?: 'default' | 'record';
-}) {
-  useAppearance();
-  const valueColor = tone === 'record' ? 'text-record' : 'text-ink';
-  const iconColor = tone === 'record' ? colors.record : colors.primary;
-  return (
-    <View className="flex-1 rounded-field border border-line bg-canvas px-3 py-2.5">
-      <View className="flex-row items-center">
-        <Ionicons name={icon} size={13} color={iconColor} />
-        <Text
-          className={`ml-1.5 flex-1 text-[15px] font-black ${valueColor}`}
-          numberOfLines={1}
-          style={{ fontVariant: ['tabular-nums'] }}
-        >
-          {value}
-        </Text>
-      </View>
-      <Text className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted" numberOfLines={2}>
-        {label}
-      </Text>
-    </View>
-  );
-}
+/** Chiziq hozir yozilyaptimi — bitta gap va rang. Raqamlar (±m, nuqta, km/h) yo'q:
+ *  chizuvchi ulardan nima qilishni bilmaydi. */
+const SIGNAL: Record<SignalState, { icon: keyof typeof Ionicons.glyphMap; title: string; sub: string; tone: 'ok' | 'warn' | 'bad' | 'wait' }> = {
+  good: { icon: 'checkmark-circle', get title() { return t.sigGood; }, get sub() { return t.sigGoodSub; }, tone: 'ok' },
+  weak: { icon: 'alert-circle', get title() { return t.sigWeak; }, get sub() { return t.sigWeakSub; }, tone: 'warn' },
+  bad: { icon: 'close-circle', get title() { return t.sigBad; }, get sub() { return t.sigBadSub; }, tone: 'bad' },
+  search: { icon: 'hourglass-outline', get title() { return t.sigSearch; }, get sub() { return t.sigSearchSub; }, tone: 'wait' },
+};
 
-function GpsChip({
-  accuracy,
-  weak,
-  recording,
-}: {
-  accuracy: number | null;
-  weak: boolean;
-  recording: boolean;
-}) {
+function SignalLine({ state }: { state: SignalState }) {
   useAppearance();
-  if (accuracy == null) {
-    return <StatusChip icon="locate" text={t.gpsWaiting} tone="muted" />;
-  }
-  return (
-    <StatusChip
-      icon="locate"
-      text={`${t.accuracy}: ${fmtAccuracy(accuracy)}`}
-      tone={weak ? 'record' : recording ? 'primary' : 'muted'}
-    />
-  );
-}
-
-function StatusChip({
-  icon,
-  text,
-  tone,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  text: string;
-  tone: 'primary' | 'record' | 'muted';
-}) {
-  useAppearance();
-  const bg = tone === 'record' ? colors.record : tone === 'primary' ? colors.primary : colors.card;
-  const fg = tone === 'muted' ? colors.body : colors.white;
+  const s = SIGNAL[state];
+  const fg = s.tone === 'ok' ? colors.primary : s.tone === 'bad' ? colors.record : s.tone === 'warn' ? colors.amber : colors.body;
+  const bg = s.tone === 'ok' ? 'bg-primarySoft' : s.tone === 'bad' ? 'bg-recordSoft' : 'bg-canvas';
   return (
     <View
-      className="flex-row items-center self-start rounded-pill px-3 py-1.5"
-      style={{ backgroundColor: tone === 'muted' ? colors.card : bg }}
+      accessible
+      accessibilityRole="alert"
+      accessibilityLabel={`${s.title}. ${s.sub}`}
+      className={`mb-4 min-h-[64px] flex-row items-center rounded-field px-4 py-3 ${bg}`}
     >
-      <Ionicons name={icon} size={13} color={fg} />
-      <Text className="ml-1.5 text-[12px] font-bold" style={{ color: fg }}>
-        {text}
-      </Text>
+      <Ionicons name={s.icon} size={28} color={fg} />
+      <View className="ml-3 flex-1">
+        <Text className="text-[16px] font-black leading-[21px]" style={{ color: s.tone === 'wait' || s.tone === 'warn' ? colors.ink : fg }}>
+          {s.title}
+        </Text>
+        <Text className="mt-0.5 text-[14px] leading-[19px] text-body">{s.sub}</Text>
+      </View>
     </View>
   );
 }

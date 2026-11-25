@@ -6,7 +6,7 @@ import type { LatLng, LngLat, ServiceStreet } from '@/api/mapping';
 import { colors, drv, fixed } from '@/theme/tokens';
 import type { RoadMapState } from '@/lib/use-road-route';
 import { t } from '@/lib/i18n';
-import { smoothStreet } from '@/lib/street-smooth';
+import { smoothStreet, toMapPoints } from '@/lib/street-smooth';
 import { useAppearance } from '@/lib/appearance';
 
 // react-native-webview 14 turida `ref` ko'rsatilmagan (ish vaqtida forwardRef).
@@ -469,6 +469,7 @@ function buildHtml(center: LatLng): string {
         liveHead.setPosition(head);
         if (state.follow){
           // Yozish: ko'cha kengligida yaqinlashadi; chizuvchi pastki panel ostida qolmasin.
+          lastFitRun = null; // kutilayotgan qayta moslash yaqinlashuvni bekor qilmasin
           if (!map.__fol){ map.__fol = true; if (map.getZoom() < 17.5) map.setZoom(17.5); }
           var pad = state.fitPad, off = pad ? (pad.bottom - pad.top) / 2 : 0;
           map.panTo({ lat: head.lat - off * 156543 * Math.cos(head.lat * Math.PI / 180) / Math.pow(2, map.getZoom()) / 111320, lng: head.lng });
@@ -483,13 +484,13 @@ function buildHtml(center: LatLng): string {
         var path = clean(st.path);
         if (path.length < 2) return;
         seen[st.id] = true;
-        // Qolgan ko'cha to'q kulrang: och yashil "bajarildi"dan bir qarashda ajraladi.
-        var color = st.done ? '${fixed.accent}' : '#5F6E66';
+        // Qolgan — oq, bajarilgan — yashil; ikkalasi ham to'q hoshiyada (surat ustida ajralsin).
+        var color = st.done ? '#22E584' : '#FFFFFF', casing = st.done ? '#053B21' : '#14241C';
         var e = streetMap[st.id];
         if (!e){
           e = {
             casing: new google.maps.Polyline({ map: map, path: path, clickable: false, zIndex: 3,
-              strokeColor: '#0B1F14', strokeOpacity: 0.55, strokeWeight: 11 }),
+              strokeColor: casing, strokeOpacity: 0.9, strokeWeight: 9 }),
             line: new google.maps.Polyline({ map: map, path: path, clickable: false, zIndex: 4,
               strokeColor: color, strokeOpacity: 1, strokeWeight: 7 }),
             hit: new google.maps.Polyline({ map: map, path: path, clickable: true, zIndex: 8,
@@ -500,7 +501,8 @@ function buildHtml(center: LatLng): string {
         } else {
           e.casing.setPath(path); e.line.setPath(path); e.hit.setPath(path);
         }
-        e.line.setOptions({ strokeColor: color, strokeWeight: st.done ? 9 : 6 });
+        e.casing.setOptions({ strokeColor: casing, strokeWeight: st.done ? 11 : 8 });
+        e.line.setOptions({ strokeColor: color, strokeWeight: st.done ? 7 : 4.5 });
       });
       Object.keys(streetMap).forEach(function(id){
         if (seen[id]) return;
@@ -587,7 +589,7 @@ function buildHtml(center: LatLng): string {
       if (!state.navigate) map.__nav = false;
 
       // first paint (and whenever fitKey changes): fit to whatever we have
-      if (!(state.follow && live.length) && (first || state.fitKey !== lastFit)){
+      if (!state.follow && (first || state.fitKey !== lastFit)){
         first = false;
         lastFit = state.fitKey;
         lastFitRun = null;
@@ -696,13 +698,13 @@ export function MapCanvas({
       follow: !!follow,
       vehicle: vehicle ? { lat: vehicle.latitude, lng: vehicle.longitude } : null,
       me: me ? { lat: me.latitude, lng: me.longitude } : null,
-      streets: streets ?? [],
+      streets: (streets ?? []).map((st) => ({ id: st.id, done: st.done, path: toMapPoints(smoothStreet(st.path)) })),
       tappable: !!onStreetPress,
       target: target ?? null,
       route: route ?? null,
       road: road ? { ...road, given: null } : null,
       navigate: navigate ?? null,
-      zone: zone ?? null,
+      zone: zone ? { ...zone, boundary: toMapPoints(zone.boundary) } : null,
       vehicleTone: vehicleTone ?? 'sky',
       fitKey: fitKey ?? '',
       fitPad: fitPadding ?? null,

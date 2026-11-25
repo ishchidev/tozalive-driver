@@ -51,9 +51,9 @@ function miniReact() {
   return { React, begin: () => { at = 0; }, runEffects: () => effects.splice(0).forEach((fn) => fn()) };
 }
 
-function setup() {
+function setup(stored = {}) {
   const { React, begin, runEffects } = miniReact();
-  const calls = { started: 0, finished: [], saved: new Map() };
+  const calls = { started: 0, finished: [], saved: new Map(Object.entries(stored)) };
   const gps = { onFix: null };
   const recGps = load(path.join(SRC, 'lib/recording/gps.ts'), {});
   const user = { id: 'u1', canRecord: true };
@@ -120,5 +120,36 @@ test('a recording with points is kept for review and still guarded', async () =>
   assert.equal(rec().status, 'finished');
   assert.equal(rec().coordinates.length, 2);
   assert.equal((await rec().start('m1')).ok, false, 'saqlanmagan yozuv ustidan boshlanmaydi');
+  await rec().discard();
+});
+
+test('a refused start gives a reason code the screen translates, not raw text', async () => {
+  const { rec, fix } = setup();
+  await rec().start('m1');
+  fix(37.6758, 67.0025, 1_700_000_000_000);
+  fix(37.6760, 67.0025, 1_700_000_004_000);
+  await rec().stop();
+  assert.deepEqual(await rec().start('m1'), { ok: false, error: 'busy' });
+  await rec().discard();
+});
+
+// Bitta nuqta — chiziq emas: "Chizib bo'lindi, 0 m" chiqib, saqlab bo'lmasdi.
+test('one GPS point is not a street: treated as nothing recorded', async () => {
+  const { rec, fix } = setup();
+  await rec().start('m1');
+  fix(37.6758, 67.0025, 1_700_000_000_000);
+  assert.deepEqual(await rec().stop(), { empty: true });
+  assert.equal(rec().status, 'idle');
+});
+
+test('an interrupted one-point recording is dropped and its server session closed', async () => {
+  const point = { seq: 0, lat: 37.6758, lng: 67.0025, recordedAt: new Date(1_700_000_000_000).toISOString() };
+  const saved = { sessionId: 's9', mahallaId: 'm1', startedAt: 1_700_000_000_000, seq: 1, points: [point], syncedSeq: 0, distanceMeters: 0 };
+  const { rec, calls } = setup({ 'driver_active_session_v1:u1': JSON.stringify(saved) });
+  for (let i = 0; i < 10; i++) await tick();
+  assert.equal(rec().status, 'idle');
+  assert.equal(calls.saved.size, 0);
+  assert.deepEqual(calls.finished, ['s9']);
+  assert.equal((await rec().start('m1')).ok, true);
   await rec().discard();
 });

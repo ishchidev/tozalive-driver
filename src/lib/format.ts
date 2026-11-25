@@ -13,10 +13,6 @@ export function fmtDuration(seconds: number): string {
   return `${pad(m)}:${pad(rem)}`;
 }
 
-export function fmtAccuracy(m: number | null): string {
-  if (m == null) return '—';
-  return `±${Math.round(m)} m`;
-}
 
 // ── HAYDOVCHI ish sessiyasi formatlari ───────────────────────────────────────
 

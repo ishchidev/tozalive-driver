@@ -106,7 +106,8 @@ export function useActiveSession(plate: string, opts?: { poll?: boolean }) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       // "To'kildi" faqat chiqindixonada hisoblanadi: server mashina GPS'i yoki
       // shu nuqtani (bosilgan paytdagi telefon joylashuvi) zona bilan solishtiradi.
-      const at = action === 'dumped' ? await quickPosition() : null;
+      // "Poligonga borish"da ham: mashinasida GPS yo'q haydovchiga o'z poligoni tanlansin.
+      const at = action === 'dumped' || action === 'depart' ? await quickPosition() : null;
       const out = await enqueueWithError({
         kind: 'session.landfill',
         plate,

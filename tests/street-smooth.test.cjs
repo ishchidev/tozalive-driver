@@ -83,3 +83,16 @@ test('short input is returned as is', () => {
   assert.deepEqual(smoothStreet([]), []);
   assert.deepEqual(smoothStreet([at(0, 0), at(10, 0)]), [at(0, 0), at(10, 0)]);
 });
+
+// Xarita sahifasining O'Z filtri bilan: [lng,lat] juftlik jim tashlab yuborilardi —
+// haydovchi sessiyasida 19 ko'chaning birortasi ko'rinmasdi.
+test('the map page keeps every point of a session street', () => {
+  const src = fs.readFileSync(path.resolve(__dirname, '../src/components/MapCanvas.tsx'), 'utf8');
+  const ok = src.match(/function ok\(p\)\{[\s\S]*?\}\n/)?.[0] ?? src.match(/function ok\(p\)\{[\s\S]*?< 1e-7\); \}/)[0];
+  const clean = new Function(`${ok}; return (arr) => (arr || []).filter(ok);`)();
+  const street = [at(0, 0), at(50, 5), at(100, 0)];
+  assert.equal(clean(street).length, 0, 'xom juftlik sahifada ko‘rinmaydi (xato shu edi)');
+  assert.equal(clean(mod.exports.toMapPoints(street)).length, 3);
+  assert.match(src, /streets: \(streets \?\? \[\]\)\.map\(.*toMapPoints/);
+  assert.match(src, /zone: zone \? \{ \.\.\.zone, boundary: toMapPoints/);
+});

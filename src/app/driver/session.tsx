@@ -25,7 +25,6 @@ import {
   BusyLine,
   DButton,
   DCard,
-  GpsPill,
   MapCard,
   Metric,
   PopIcon,
@@ -41,13 +40,13 @@ import { TruckLink } from '@/components/truck-link';
 import { useAuth } from '@/lib/auth';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
 import { useOfflineQueue } from '@/lib/offline-queue';
-import { useActiveSession, useLiveSeconds, type ActOutcome } from '@/lib/use-session';
+import { useActiveSession, type ActOutcome } from '@/lib/use-session';
 import { useMyLocation } from '@/lib/use-my-location';
 import { useTracking } from '@/lib/tracking/use-tracking';
 import { flushTrack } from '@/lib/tracking/tracker';
-import { isNotCounting, linkState } from '@/lib/tracking/link-state';
+import { linkState } from '@/lib/tracking/link-state';
 import { pointInRings, ringsCenter, toLatLng, useStablePt, validPt, type Pt } from '@/lib/geo';
-import { fmtKm, fmtPlate, fmtWork, pctOf, pctText } from '@/lib/format';
+import { fmtPlate, pctOf, pctText } from '@/lib/format';
 import { DEFAULT_CENTER, drv } from '@/theme/tokens';
 import { t, tf } from '@/lib/i18n';
 import { useAppearance } from '@/lib/appearance';
@@ -65,17 +64,6 @@ const FINISH_REASONS: { key: FinishReason; icon: React.ComponentProps<typeof Ion
   { key: 'vehicle_broken', icon: 'construct-outline', get label() { return t.reasonVehicleBroken; } },
   { key: 'other', icon: 'ellipsis-horizontal-circle-outline', get label() { return t.reasonOther; } },
 ];
-
-/** km + jonli ish vaqti bitta qatorda — faqat shu kichik komponent har soniyada qayta chiziladi. */
-function InlineStats({ km, base, baseAt, running }: { km: number; base: number; baseAt: number; running: boolean }) {
-  useAppearance();
-  const secs = useLiveSeconds(base, baseAt, running);
-  return (
-    <Text className="mt-2 text-center font-m700 text-[14px] text-ink2" numberOfLines={1}>
-      <Text className="text-dink">{fmtKm(km)}</Text> {t.kmTravelled} · <Text className="text-dink">{fmtWork(secs, { h: t.hoursWord, m: t.minShort })}</Text>
-    </Text>
-  );
-}
 
 function ErrorLine({ text }: { text: string | null }) {
   useAppearance();
@@ -106,7 +94,7 @@ type SheetKind = null | 'full' | 'finish' | 'finishEarly' | 'returned' | 'street
 function SessionView({ session, plate }: { session: WorkSession; plate: string }) {
   useAppearance();
   const insets = useSafeAreaInsets();
-  const { height, width, split, sideWidth } = useLayout();
+  const { height, split, sideWidth } = useLayout();
   const compact = height < COMPACT_H;
   const focused = useIsFocused();
   const qc = useQueryClient();
@@ -114,7 +102,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   const canEdit = !!user?.canDriveEdit;
   const { flushNow, hasPendingForSession } = useOfflineQueue();
   const active = useActiveSession(plate, { poll: true });
-  const { dumped, act, markStreet, dataUpdatedAt, refetch: refetchActive } = active;
+  const { dumped, act, markStreet, refetch: refetchActive } = active;
   const s = active.session ?? session;
   const phase = s.phase;
   const { me } = useMyLocation(focused);
@@ -122,7 +110,6 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   // Ish kuni oqimida javob faqat SHU sessiyaniki bo'lsa ishlatiladi.
   const ack = track.owner === s.id || track.ack?.sessionId === s.id ? track.ack : null;
   const link = linkState(s.gps, ack, track.blocked);
-  const alarm = isNotCounting(link);
 
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [error, setError] = useState<string | null>(null);
@@ -317,40 +304,45 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   if (phase === 'working') {
     panel = (
       <>
-        <View className="flex-row items-end justify-between">
-          <Text
-            className="font-m800 text-dink"
-            style={{ fontSize: compact ? 28 : 36, lineHeight: compact ? 34 : 42, letterSpacing: -0.5 }}
-          >
-            {pctText(s.progress, s.streetsTotal)}
+        {/* Bitta savolga javob: nechta ko'cha qoldi. */}
+        {s.streetsTotal > 0 ? (
+          <>
+            <View className="flex-row items-baseline">
+              <Text className="font-m800 text-brandInk" style={{ fontSize: compact ? 30 : 38, lineHeight: compact ? 36 : 44 }}>
+                {s.streetsDone}
+              </Text>
+              <Text className="ml-2 font-m700 text-[18px] text-dink">
+                / {s.streetsTotal} {t.streetsDoneOf}
+              </Text>
+            </View>
+            <View className="mt-2">
+              <ProgressBar value={s.progress} height={12} />
+            </View>
+          </>
+        ) : null}
+        {s.streetsTotal === 0 || !canEdit ? (
+          <Text className="mt-1 text-center font-m600 text-[15px] leading-[20px] text-ink2">
+            {s.streetsTotal === 0 ? t.noStreetsSession : t.viewOnly}
           </Text>
-          <Text className="mb-1 font-m700 text-[17px] text-dink">
-            <Text className="text-brandInk">{s.streetsDone}</Text> / {s.streetsTotal} {t.streetWord}
-          </Text>
-        </View>
-        <View className={compact ? 'mt-1.5' : 'mt-2'}>
-          <ProgressBar value={s.progress} height={compact ? 10 : 12} />
-        </View>
-        <InlineStats km={s.distanceKm} base={s.workSeconds} baseAt={dataUpdatedAt} running={s.status === 'active'} />
-        {alarm || (compact && link !== 'truck' && link !== 'phone') ? null : (
-        <Text
-          className={`${compact ? 'mt-1.5' : 'mt-2.5'} text-center font-m600 text-[14px] leading-[19px] text-ink2`}
-          numberOfLines={compact ? 1 : 2}
-        >
-          {s.streetsTotal === 0 ? t.noStreetsSession : canEdit ? t.tapStreetHint : t.viewOnly}
-        </Text>
-        )}
+        ) : null}
         {canEdit ? (
           <>
+            {/* Asosiy tugma bitta: ko'cha qolgan bo'lsa — belgilash, tugagan bo'lsa — yakunlash. */}
             {s.streets.length > 0 ? (
-              // Xarita ochilmasa yoki chiziqni bosish qiyin bo'lsa — ro'yxatdan belgilanadi.
-              <View className={compact ? 'mt-2' : 'mt-2.5'}>
-                <DButton label={t.streetListBtn} variant="outline" size={btnSize} icon="list" haptic={false} onPress={() => setSheet('streets')} />
+              <View className="mt-3">
+                <DButton
+                  label={t.streetListBtn}
+                  variant={canFinish ? 'outline' : undefined}
+                  size={btnSize}
+                  icon="checkmark-circle-outline"
+                  haptic={false}
+                  onPress={() => setSheet('streets')}
+                />
               </View>
             ) : null}
-            <View className={`${compact ? 'mt-2' : 'mt-2.5'} flex-row gap-[9px]`}>
+            <View className="mt-2.5 flex-row gap-2.5">
               <View className="flex-1">
-                <DButton label={t.vehicleFull} variant="warnOutline" size={btnSize} icon="bus-outline" onPress={() => setSheet('full')} />
+                <DButton label={t.vehicleFullShort} variant="warnOutline" size={btnSize} icon="bus-outline" onPress={() => setSheet('full')} />
               </View>
               <View className="flex-1">
                 <DButton
@@ -362,11 +354,12 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
                 />
               </View>
             </View>
-            <View className="mt-[9px]">
+            <View className="mt-2.5">
               <DButton
                 label={t.finishWork}
-                                size={btnSize}
-                icon="checkmark"
+                variant={canFinish ? undefined : 'outline'}
+                size={btnSize}
+                icon="flag-outline"
                 onPress={() => {
                   setError(null);
                   setReason(null);
@@ -418,14 +411,14 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   } else if (phase === 'to_landfill') {
     panel = (
       <>
-        <RoadMetrics road={road} kmLabel={t.kmToLandfill} />
+        <RoadMetrics road={road} />
         <BusyLine text={t.headingLandfill} />
         <Text className="-mt-1.5 text-center font-m600 text-[14px] text-ink2" numberOfLines={2}>
           {t.progressKept}
         </Text>
         {canEdit ? (
           <View className="mt-2.5">
-            <DButton label={t.arrivedLandfillBtn} variant="outline" size={btnSize} icon="flag-outline" loading={stepBusy} onPress={() => void runStep(() => act('arrive'))} />
+            <DButton label={t.arrivedLandfillBtn} size={btnSize} icon="flag-outline" loading={stepBusy} onPress={() => void runStep(() => act('arrive'))} />
           </View>
         ) : null}
       </>
@@ -437,25 +430,19 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         <BusyLine text={tf('returningTo', { name: s.mahallaName })} />
         {canEdit ? (
           <View className="mt-1">
-            <DButton label={t.arrivedAreaBtn} variant="outline" size={btnSize} icon="flag-outline" onPress={() => setSheet('returned')} />
+            <DButton label={t.arrivedAreaBtn} size={btnSize} icon="flag-outline" onPress={() => setSheet('returned')} />
           </View>
         ) : null}
       </>
     );
   }
 
-  const cardEyebrow =
-    phase === 'working'
-      ? { text: t.activeArea, color: drv.ink2 }
-      : phase === 'returning'
-        ? { text: t.progressSaved, color: drv.brandInk }
-        : { text: t.pausedLabel, color: drv.warn };
-  const cardTitle =
-    phase === 'working'
-      ? s.mahallaName
-      : phase === 'returning'
-        ? s.streetsTotal > 0 ? `${pct}% · ${s.streetsDone}/${s.streetsTotal} ${t.streetWord}` : s.mahallaName
-        : s.streetsTotal > 0 ? `${s.mahallaName} · ${tf('pctSaved', { n: pct })}` : s.mahallaName;
+  // Tepada bitta karta: qayerdaman / qayerga ketyapman. Foiz pastki panelda.
+  const card = onLandfillLeg
+    ? { eyebrow: t.mapTarget, color: drv.warn, title: lf?.name ?? t.headingLandfill }
+    : phase === 'returning'
+      ? { eyebrow: t.mapTarget, color: drv.brandInk, title: s.mahallaName }
+      : { eyebrow: fmtPlate(s.plate), color: drv.ink2, title: s.mahallaName };
 
   const streetSheet = sheet && typeof sheet === 'object' ? sheet : null;
   const streetName = streetSheet ? s.streets.find((x) => x.id === streetSheet.street)?.name ?? '' : '';
@@ -503,10 +490,8 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
             onPress={() => router.dismissTo('/driver')}
             style={{ marginRight: 8 }}
           />
-          <View pointerEvents="box-none" className="flex-1 flex-row items-start justify-between">
-            <MapCard eyebrow={cardEyebrow.text} eyebrowColor={cardEyebrow.color} title={cardTitle} />
-            {/* Tor ekranda mahalla nomi muhimroq; GPS holati pastdagi panelda. */}
-            {width >= 380 ? <GpsPill label={fmtPlate(s.plate)} live={!alarm && (link === 'truck' || link === 'phone')} /> : null}
+          <View pointerEvents="box-none" className="flex-1 flex-row">
+            <MapCard eyebrow={card.eyebrow} eyebrowColor={card.color} title={card.title} />
           </View>
         </View>
         <View pointerEvents="box-none" className="mt-2">
@@ -613,7 +598,8 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         </Text>
         <View className="mt-2 gap-2">
           {[...s.streets]
-            .sort((x, y) => Number(x.done) - Number(y.done))
+            // Joyi o'zgarmaydi: bosilgan ko'cha pastga "qochib" ketmasin. 2, 10 — raqam tartibida.
+            .sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))
             .map((st) => {
               const checking = st.done && st.verified === false;
               return (
