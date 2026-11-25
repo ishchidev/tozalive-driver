@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { ModuleGate } from '@/lib/module-gate';
 import { TrackingProvider } from '@/lib/tracking/use-tracking';
 import { drv } from '@/theme/tokens';
+import { useAppearance } from '@/lib/appearance';
 
 // Deep link (masalan /driver/session) to'g'ridan-to'g'ri ochilsa ham ostida
 // Tabs (Bosh sahifa) bo'ladi — "orqaga" bosh sahifaga qaytaradi.
@@ -24,6 +25,7 @@ export const unstable_settings = {
  * RBAC qo'riqchisi bitta joyda — butun modul uchun (deep link ham).
  */
 export default function DriverLayout() {
+  useAppearance();
   return (
     <ModuleGate need="drive">
       <TrackingProvider>

@@ -5,7 +5,7 @@ import { driverKeys, fetchShiftToday, type ShiftStop } from '@/api/driver';
 import { serverMessage } from '@/api/session';
 import { useOfflineQueue } from './offline-queue';
 import { quickPosition } from './quick-position';
-import { t } from './i18n';
+import { monthsLong, t } from './i18n';
 import { useServiceDate } from './service-date';
 import { useOfflineCopy } from './offline-copy';
 
@@ -114,12 +114,10 @@ export function useShift(plate: string, opts?: { refetchInterval?: number }) {
   };
 }
 
-const MONTHS_SHORT = ['Yan', 'Fev', 'Mar', 'Apr', 'May', 'Iyun', 'Iyul', 'Avg', 'Sen', 'Okt', 'Noy', 'Dek'];
-
-/** "2026-09-24" → "24 Sen" (Toshkent sanasi, backend `date` maydonidan). */
+/** "2026-09-24" → "24 Sentabr" (Toshkent sanasi, backend `date` maydonidan). */
 export function shortDate(iso: string | undefined): string {
   if (!iso) return '';
   const [, m, d] = iso.split('-').map(Number);
   if (!m || !d) return iso;
-  return `${d} ${MONTHS_SHORT[m - 1] ?? ''}`;
+  return `${d} ${monthsLong()[m - 1] ?? ''}`;
 }

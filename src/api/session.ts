@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import { serverText } from '@/lib/i18n';
 import type { LngLat } from '@/api/mapping';
 import type { TrackAck, TrackPoint } from '@/lib/tracking/track-store';
 
@@ -210,12 +211,12 @@ export async function fetchLandfills(plate: string): Promise<Landfill[]> {
   return (res.data ?? []) as Landfill[];
 }
 
-/** Server xato matni (Uzbek `{message}`), bo'lmasa null. */
+/** Server xato matni (joriy tilda), bo'lmasa null. */
 export function serverMessage(err: unknown): string | null {
   const data = (err as { response?: { data?: { message?: unknown } } } | null)?.response?.data;
   const msg = data?.message;
-  if (typeof msg === 'string' && msg.trim()) return msg;
-  if (Array.isArray(msg) && typeof msg[0] === 'string') return msg[0];
+  if (typeof msg === 'string' && msg.trim()) return serverText(msg);
+  if (Array.isArray(msg) && typeof msg[0] === 'string') return serverText(msg[0]);
   return null;
 }
 

@@ -1,49 +1,55 @@
-// Raw color tokens for inline styles (react-native-maps polylines, markers,
-// shadows) where NativeWind classNames can't reach. Mirrors tailwind.config.js.
-export const colors = {
-  primary: '#0B7A3B',
-  primaryDeep: '#075C2C',
-  primarySoft: '#E4F4EA',
-  record: '#E4442A',
-  recordSoft: '#FCE7E2',
-  canvas: '#F5F7F5',
-  card: '#FFFFFF',
-  line: '#E4E9E4',
-  ink: '#12211A',
-  body: '#3C4A43',
-  muted: '#6A7A71',
-  amber: '#C77A18',
-  sky: '#2E6CA6',
-  white: '#FFFFFF',
-} as const;
+// Ranglar: yagona manba — palette.json (yorug' va qorong'i). Tailwind klasslari
+// (`bg-surface`, `text-dink`…) CSS o'zgaruvchilar orqali, ikonka/inline uslublar
+// `drv` / `colors` orqali shu palitradan o'qiydi. Render paytida ishlatgan
+// komponent `useAppearance()` ni chaqiradi.
+import { getAppearance, type Scheme } from '@/lib/appearance';
+import palette from './palette.json';
 
-/** HAYDOVCHI dizayn tizimi — tailwind.config.js dagi driver tokenlari bilan
- *  bir xil (inline style / ikonka ranglari uchun). */
-export const drv = {
-  dark: '#06291E',
-  darkSoft: '#0E3D2E',
-  brand: '#046854',
-  brandPress: '#03523F',
-  accent: '#C6F135',
-  accentSoft: '#E1F2EA',
-  accentInk: '#03523F',
-  ink: '#0B1A14',
-  ink2: '#43534C',
-  ink3: '#6B7A73',
-  line: '#D5DFD9',
-  bg: '#EBF0ED',
-  surface: '#FFFFFF',
-  warn: '#B45F06',
-  warnSoft: '#FCEBD2',
-  warnInk: '#8A4A05',
-  danger: '#C62828',
-  dangerSoft: '#FBE4E2',
-  dangerInk: '#A01E1E',
-  info: '#1D5FD1',
-  infoSoft: '#E3ECFC',
-  infoInk: '#174BA8',
+type Palette = typeof palette.light;
+type Token = keyof Palette;
+
+/** Xarita doim sun'iy yo'ldosh ustida — rejimdan qat'i nazar o'zgarmaydigan ranglar. */
+export const fixed: Palette = palette.light;
+
+function live<K extends string>(names: Record<K, Token | '#FFFFFF'>): Record<K, string> {
+  return new Proxy({} as Record<K, string>, {
+    get: (_, key: string) => {
+      const token: Token | '#FFFFFF' = names[key as K];
+      return token === '#FFFFFF' ? token : palette[getAppearance().scheme][token as Token];
+    },
+  });
+}
+
+/** XARITALASH ekranlari. */
+export const colors = live({
+  primary: 'primary', primaryDeep: 'primaryDeep', primarySoft: 'primarySoft',
+  record: 'record', recordSoft: 'recordSoft', canvas: 'canvas', card: 'card', line: 'line',
+  ink: 'ink', body: 'body', muted: 'muted', amber: 'amber', sky: 'sky', white: '#FFFFFF',
+  track: 'track',
+});
+
+/** HAYDOVCHI dizayn tizimi. `brand` — to'ldirish (ustida oq yozuv), `brandInk` —
+ *  fon ustidagi yozuv/ikonka (qorong'ida yorqinroq). `white` — rangli fon ustidagi oq. */
+export const drv = live({
+  dark: 'dark', darkSoft: 'darkSoft', brand: 'brand', brandPress: 'brandPress', brandInk: 'brandInk',
+  accent: 'accent', accentSoft: 'accentSoft', accentInk: 'accentInk',
+  ink: 'dink', ink2: 'ink2', ink3: 'ink3', line: 'dline', bg: 'dbg', surface: 'surface',
+  pressed: 'pressed', track: 'track', graySoft: 'graySoft',
+  warn: 'warn', warnSoft: 'warnSoft', warnInk: 'warnInk', warnLine: 'warnLine',
+  danger: 'danger', dangerSoft: 'dangerSoft', dangerInk: 'dangerInk', dangerLine: 'dangerLine',
+  info: 'info', infoSoft: 'infoSoft', infoInk: 'infoInk', infoLine: 'infoLine',
   white: '#FFFFFF',
-} as const;
+});
+
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');
+const toVars = (p: Palette) =>
+  Object.fromEntries(Object.entries(p).map(([k, v]) => [`--c-${k}`, rgb(v)])) as Record<`--${string}`, string>;
+
+/** Tailwind klasslari o'qiydigan CSS o'zgaruvchilar. */
+export const THEME_VARS: Record<Scheme, Record<`--${string}`, string>> = {
+  light: toVars(palette.light),
+  dark: toVars(palette.dark),
+};
 
 /** Karta/panel soyasi (maketdagi --shadow-sm / --shadow). */
 export const drvShadow = {

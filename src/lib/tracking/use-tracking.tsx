@@ -1,13 +1,24 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { AppState, Linking, Platform } from 'react-native';
+import { AppState, Linking, PermissionsAndroid, Platform } from 'react-native';
 import * as Location from 'expo-location';
 import { useAuth } from '@/lib/auth';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
 import { useActiveSession } from '@/lib/use-session';
 import type { LocationBlock } from '@/lib/use-my-location';
 import { flushTrackSoon, getTrackSnapshot, startTracking, stopTracking, subscribeTrack, type TrackSnapshot } from './tracker';
+import { quickPosition } from '@/lib/quick-position';
+import { getWorkday, shiftOwner, subscribeWorkday, workday } from './workday';
+import type { LocalShift, ShiftState } from './shift-store';
 
 interface TrackingState extends TrackSnapshot {
+  /** Shu telefonda boshlangan ish kuni (yo'q bo'lsa null). */
+  shift: LocalShift | null;
+  /** Ish kuni o'zi tugadi — sababi (haydovchi yopguncha ko'rinadi). */
+  shiftNotice: ShiftState['notice'];
+  /** Ish kuni ma'lumoti diskdan o'qildi. */
+  shiftReady: boolean;
+  beginShift: () => Promise<void>;
+  endShift: () => Promise<void>;
   /** Joylashuv yozilmayapti: sababi. */
   blocked: LocationBlock | null;
   /** Sababni tuzatish: ruxsat so'rash / GPS'ni yoqish / sozlamalarni ochish. */
@@ -17,10 +28,17 @@ interface TrackingState extends TrackSnapshot {
 const Ctx = createContext<TrackingState | null>(null);
 const RECHECK_MS = 20_000;
 
+/** Android 13+: doimiy "ish davom etmoqda" bildirishnomasi ko'rinishi uchun. Rad
+ *  etilsa ham kuzatuv ishlaydi — faqat bildirishnoma ko'rinmaydi. */
+async function askNotifications() {
+  if (Platform.OS !== 'android' || Number(Platform.Version) < 33) return;
+  await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => undefined);
+}
+
 /**
- * Faol ish sessiyasi bor paytda telefonni GPS treker qiladi. Haydovchi hech narsa
- * bosmaydi: ish boshlandi — yozadi, ish tugadi — to'xtaydi. Ruxsat yo'q bo'lsa
- * so'raydi; keyin rad etilsa yoki GPS o'chirilsa `blocked` + `fix` beradi.
+ * Ish kuni davomida (yoki smenasiz ish sessiyasida) telefonni GPS treker qiladi.
+ * Haydovchi kunda bir marta "Ish kunini boshlash"ni bosadi, qolgani o'zi. Ruxsat
+ * yo'q bo'lsa so'raydi; keyin rad etilsa yoki GPS o'chirilsa `blocked` + `fix` beradi.
  */
 export function TrackingProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -32,10 +50,20 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
   const [attempt, setAttempt] = useState(0);
 
   const session = active.session;
-  const sessionId = session?.status === 'active' && user?.canDriveEdit ? session.id : null;
+  const day = useSyncExternalStore(subscribeWorkday, getWorkday, getWorkday);
+  useEffect(() => {
+    // Kechagi unutilgan kun bugun davom etmasin.
+    void workday.expire();
+  }, []);
+  // Telefonda boshqa hisobning ish kuni qolgan bo'lsa — bu hisob uniki bo'lib yozmaydi.
+  const shift = day.current && user && day.current.userId === user.id && user.canDriveEdit ? day.current : null;
+  // Ish kuni ochiq bo'lsa butun kun bitta oqim: mahalla ichidagisini server ajratadi.
+  const sessionId = shift
+    ? shiftOwner(shift.id)
+    : session?.status === 'active' && user?.canDriveEdit ? session.id : null;
   // `data === null` — server "faol sessiya yo'q" dedi; undefined — hali noma'lum
   // (oflayn ochilish): noma'lum paytda ishlayotgan kuzatuv to'xtatilmaydi.
-  const known = active.data !== undefined;
+  const known = active.data !== undefined && day.ready;
 
   useEffect(() => {
     if (!sessionId) {
@@ -72,6 +100,8 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!sessionId) return;
     const id = setInterval(() => {
+      void workday.expire();
+      void workday.sync();
       flushTrackSoon();
       void (async () => {
         try {
@@ -91,6 +121,8 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
     }, RECHECK_MS);
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') {
+        void workday.expire();
+        void workday.sync();
         flushTrackSoon();
         setAttempt((n) => n + 1);
       }
@@ -116,9 +148,34 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
     })();
   }, [blocked, canAsk]);
 
+  // Tugagan ish kuni hali yuborilmagan bo'lsa (internet yo'q edi) — tarmoq qaytganda yuboriladi.
+  const unsent = day.ended.length > 0;
+  useEffect(() => {
+    if (!unsent || sessionId) return;
+    const id = setInterval(() => {
+      flushTrackSoon();
+      void workday.sync();
+    }, RECHECK_MS);
+    return () => clearInterval(id);
+  }, [unsent, sessionId]);
+
+  const userId = user?.id ?? null;
+  const plate = vehicle?.plate ?? null;
+  const beginShift = useCallback(async () => {
+    if (!userId || !plate) return;
+    await askNotifications();
+    // Joylashuvni kutib qolmaymiz (bino ichida GPS sekin) — kuzatuvning o'zi ruxsat so'raydi.
+    const at = await quickPosition();
+    await workday.begin(userId, plate, at);
+  }, [userId, plate]);
+  const endShift = useCallback(() => workday.end(), []);
+
   const value = useMemo<TrackingState>(
-    () => ({ ...snap, blocked: sessionId ? blocked : null, fix }),
-    [snap, sessionId, blocked, fix],
+    () => ({
+      ...snap, blocked: sessionId ? blocked : null, fix,
+      shift, shiftNotice: day.notice, shiftReady: day.ready, beginShift, endShift,
+    }),
+    [snap, sessionId, blocked, fix, shift, day.notice, day.ready, beginShift, endShift],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

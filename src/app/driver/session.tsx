@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
@@ -18,6 +18,8 @@ import {
 } from '@/api/session';
 import type { LngLat } from '@/api/mapping';
 import { MapCanvas, type MapSessionStreet } from '@/components/MapCanvas';
+import { RoadMetrics } from '@/components/road';
+import { useRoadRoute } from '@/lib/use-road-route';
 import {
   AppBar,
   BusyLine,
@@ -44,10 +46,12 @@ import { useMyLocation } from '@/lib/use-my-location';
 import { useTracking } from '@/lib/tracking/use-tracking';
 import { flushTrack } from '@/lib/tracking/tracker';
 import { isNotCounting, linkState } from '@/lib/tracking/link-state';
-import { etaMinutes, pointInRings, ringsCenter, roadKm, toLatLng, validPt, type Pt } from '@/lib/geo';
+import { pointInRings, ringsCenter, toLatLng, useStablePt, validPt, type Pt } from '@/lib/geo';
 import { fmtKm, fmtPlate, fmtWork, pctOf, pctText } from '@/lib/format';
 import { DEFAULT_CENTER, drv } from '@/theme/tokens';
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
+import { useAppearance } from '@/lib/appearance';
+import { useLayout } from '@/components/layout';
 
 /** Qisqa ekran (masalan 360×640): panel ixchamlashadi. */
 const COMPACT_H = 700;
@@ -56,37 +60,40 @@ const STEP_HOLD_MS = 800;
 
 /** Ko'chalar qolganda yakunlash sabablari — ikonka + so'z, bitta bosishda tanlanadi. */
 const FINISH_REASONS: { key: FinishReason; icon: React.ComponentProps<typeof Ionicons>['name']; label: string }[] = [
-  { key: 'road_closed', icon: 'close-circle-outline', label: t.reasonRoadClosed },
-  { key: 'no_access', icon: 'remove-circle-outline', label: t.reasonNoAccess },
-  { key: 'vehicle_broken', icon: 'construct-outline', label: t.reasonVehicleBroken },
-  { key: 'other', icon: 'ellipsis-horizontal-circle-outline', label: t.reasonOther },
+  { key: 'road_closed', icon: 'close-circle-outline', get label() { return t.reasonRoadClosed; } },
+  { key: 'no_access', icon: 'remove-circle-outline', get label() { return t.reasonNoAccess; } },
+  { key: 'vehicle_broken', icon: 'construct-outline', get label() { return t.reasonVehicleBroken; } },
+  { key: 'other', icon: 'ellipsis-horizontal-circle-outline', get label() { return t.reasonOther; } },
 ];
 
 /** km + jonli ish vaqti bitta qatorda — faqat shu kichik komponent har soniyada qayta chiziladi. */
 function InlineStats({ km, base, baseAt, running }: { km: number; base: number; baseAt: number; running: boolean }) {
+  useAppearance();
   const secs = useLiveSeconds(base, baseAt, running);
   return (
     <Text className="mt-2 text-center font-m700 text-[14px] text-ink2" numberOfLines={1}>
-      <Text className="text-[#0E1A13]">{fmtKm(km)}</Text> {t.kmTravelled} · <Text className="text-[#0E1A13]">{fmtWork(secs, { h: t.hoursWord, m: t.minShort })}</Text>
+      <Text className="text-dink">{fmtKm(km)}</Text> {t.kmTravelled} · <Text className="text-dink">{fmtWork(secs, { h: t.hoursWord, m: t.minShort })}</Text>
     </Text>
   );
 }
 
 function ErrorLine({ text }: { text: string | null }) {
+  useAppearance();
   if (!text) return null;
   return (
     <View accessibilityRole="alert" className="mt-2.5 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-2.5">
       <Ionicons name="alert-circle" size={17} color={drv.danger} />
-      <Text className="ml-2 flex-1 font-m600 text-[15px] text-[#B02A2A]">{text}</Text>
+      <Text className="ml-2 flex-1 font-m600 text-[15px] text-dangerInk">{text}</Text>
     </View>
   );
 }
 
 function PanelHero({ icon, title, sub, compact }: { icon: 'location' | 'checkmark'; title: string; sub: string; compact: boolean }) {
+  useAppearance();
   return (
     <View className="items-center pt-1">
-      <PopIcon icon={icon} size={compact ? 44 : 56} bg={drv.accentSoft} color={drv.brand} />
-      <Text accessibilityRole="header" className="mt-3 text-center font-m800 text-[21px] leading-[28px] text-[#0E1A13]">
+      <PopIcon icon={icon} size={compact ? 44 : 56} bg={drv.accentSoft} color={drv.brandInk} />
+      <Text accessibilityRole="header" className="mt-3 text-center font-m800 text-[21px] leading-[28px] text-dink">
         {title}
       </Text>
       <Text className="mb-1 mt-1 text-center font-m600 text-[15px] text-ink2">{sub}</Text>
@@ -97,8 +104,9 @@ function PanelHero({ icon, title, sub, compact }: { icon: 'location' | 'checkmar
 type SheetKind = null | 'full' | 'finish' | 'finishEarly' | 'returned' | 'streets' | { street: string; done: boolean };
 
 function SessionView({ session, plate }: { session: WorkSession; plate: string }) {
+  useAppearance();
   const insets = useSafeAreaInsets();
-  const { height, width } = useWindowDimensions();
+  const { height, width, split, sideWidth } = useLayout();
   const compact = height < COMPACT_H;
   const focused = useIsFocused();
   const qc = useQueryClient();
@@ -111,7 +119,9 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   const phase = s.phase;
   const { me } = useMyLocation(focused);
   const track = useTracking();
-  const link = linkState(s.gps, track.sessionId === s.id ? track.ack : null, track.blocked);
+  // Ish kuni oqimida javob faqat SHU sessiyaniki bo'lsa ishlatiladi.
+  const ack = track.owner === s.id || track.ack?.sessionId === s.id ? track.ack : null;
+  const link = linkState(s.gps, ack, track.blocked);
   const alarm = isNotCounting(link);
 
   const [sheet, setSheet] = useState<SheetKind>(null);
@@ -119,7 +129,8 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   const [recenter, setRecenter] = useState(0);
   // Pastki panel balandligi — xarita, "markazlash" tugmasi va toast shunga moslanadi.
   const [panelH, setPanelH] = useState(compact ? 260 : 330);
-  const toast = useToast(panelH + 14);
+  const toast = useToast(split ? 24 : panelH + 14);
+  const mapRight = split ? sideWidth + insets.right : 0;
 
   // Mahalla chegarasi (statik) — xarita va "qaytdingiz" aniqlash uchun.
   const mahalla = useQuery({
@@ -295,7 +306,9 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   const center = mahallaCenter ? toLatLng(mahallaCenter) : vehicleLL ?? DEFAULT_CENTER;
   const fitPadding = useMemo(() => ({ top: insets.top + 120, right: 40, bottom: 40, left: 40 }), [insets.top]);
 
-  const lfKm = lf?.distanceKm != null ? roadKm(lf.distanceKm) : null;
+  // Poligonga va qaytishda — haqiqiy yo'l, ilovaning o'z xaritasida.
+  const roadDest = useStablePt(target?.lat, target?.lng);
+  const road = useRoadRoute(origin, roadDest, focused);
   const btnSize = compact ? 'md' : 'lg';
   const heroSize = compact ? 'lg' : 'xl';
 
@@ -306,13 +319,13 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
       <>
         <View className="flex-row items-end justify-between">
           <Text
-            className="font-m800 text-[#0E1A13]"
+            className="font-m800 text-dink"
             style={{ fontSize: compact ? 28 : 36, lineHeight: compact ? 34 : 42, letterSpacing: -0.5 }}
           >
             {pctText(s.progress, s.streetsTotal)}
           </Text>
-          <Text className="mb-1 font-m700 text-[17px] text-[#0E1A13]">
-            <Text className="text-brand">{s.streetsDone}</Text> / {s.streetsTotal} {t.streetWord}
+          <Text className="mb-1 font-m700 text-[17px] text-dink">
+            <Text className="text-brandInk">{s.streetsDone}</Text> / {s.streetsTotal} {t.streetWord}
           </Text>
         </View>
         <View className={compact ? 'mt-1.5' : 'mt-2'}>
@@ -405,10 +418,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   } else if (phase === 'to_landfill') {
     panel = (
       <>
-        <View className="flex-row gap-2.5">
-          <Metric center accent value={lfKm != null ? fmtKm(lfKm) : '—'} label={t.kmToLandfill} />
-          <Metric center value={lfKm != null ? etaMinutes(lfKm) : '—'} label={t.minutesUnit} />
-        </View>
+        <RoadMetrics road={road} kmLabel={t.kmToLandfill} />
         <BusyLine text={t.headingLandfill} />
         <Text className="-mt-1.5 text-center font-m600 text-[14px] text-ink2" numberOfLines={2}>
           {t.progressKept}
@@ -423,7 +433,8 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   } else {
     panel = (
       <>
-        <BusyLine text={`${s.mahallaName} ${t.returningSuffix}`} />
+        <RoadMetrics road={road} />
+        <BusyLine text={tf('returningTo', { name: s.mahallaName })} />
         {canEdit ? (
           <View className="mt-1">
             <DButton label={t.arrivedAreaBtn} variant="outline" size={btnSize} icon="flag-outline" onPress={() => setSheet('returned')} />
@@ -437,26 +448,26 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
     phase === 'working'
       ? { text: t.activeArea, color: drv.ink2 }
       : phase === 'returning'
-        ? { text: t.progressSaved, color: drv.brand }
+        ? { text: t.progressSaved, color: drv.brandInk }
         : { text: t.pausedLabel, color: drv.warn };
   const cardTitle =
     phase === 'working'
       ? s.mahallaName
       : phase === 'returning'
         ? s.streetsTotal > 0 ? `${pct}% · ${s.streetsDone}/${s.streetsTotal} ${t.streetWord}` : s.mahallaName
-        : s.streetsTotal > 0 ? `${s.mahallaName} · ${pct}${t.savedPctSuffix}` : s.mahallaName;
+        : s.streetsTotal > 0 ? `${s.mahallaName} · ${tf('pctSaved', { n: pct })}` : s.mahallaName;
 
   const streetSheet = sheet && typeof sheet === 'object' ? sheet : null;
   const streetName = streetSheet ? s.streets.find((x) => x.id === streetSheet.street)?.name ?? '' : '';
 
   return (
-    <View className="flex-1" style={{ backgroundColor: '#E7EEE7' }}>
+    <View className="flex-1" style={{ backgroundColor: drv.track }}>
       <StatusBar style="light" />
 
       {/* Xarita — to'liq ekran; pastki panel USTIGA (absolute) chiqadi. Xarita
           panelning yumaloq burchagi ostigacha cho'ziladi, Google logotipi
           ko'rinib turadi. */}
-      <View className="absolute left-0 right-0 top-0" style={{ bottom: Math.max(0, panelH - 24) }}>
+      <View className="absolute left-0 top-0" style={{ right: mapRight, bottom: split ? 0 : Math.max(0, panelH - 24) }}>
         <MapCanvas
           center={center}
           live={[]}
@@ -469,10 +480,13 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
           me={me}
           target={target}
           route={route}
+          road={road.map}
+          onRoutes={road.onRoutes}
+          onRouteSelect={road.onSelect}
           zone={onLandfillLeg ? lfZone : null}
           zoomControl={false}
           fitPadding={fitPadding}
-          fitKey={`${s.id}:${phase}:${recenter}:${vehiclePt ? 1 : 0}:${boundary.length}:${lfZone?.boundary ? 1 : 0}`}
+          fitKey={`${s.id}:${phase}:${recenter}:${vehiclePt ? 1 : 0}:${boundary.length}:${lfZone?.boundary ? 1 : 0}:${road.exact ? 1 : 0}`}
         />
       </View>
 
@@ -480,7 +494,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
       <View className="absolute left-0 right-0 top-0 bg-dark" style={{ height: insets.top }} />
 
       {/* Tepa: bosh sahifa + faol hudud kartasi + mashina pill, ostida banner */}
-      <View pointerEvents="box-none" className="absolute left-3.5 right-3.5" style={{ top: insets.top + 10 }}>
+      <View pointerEvents="box-none" className="absolute left-3.5" style={{ top: insets.top + 10, right: mapRight + 14 }}>
         <View pointerEvents="box-none" className="flex-row items-start">
           <PillButton
             icon="chevron-back"
@@ -506,13 +520,27 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         label={t.recenterShort}
         hint={t.recenter}
         onPress={() => setRecenter((n) => n + 1)}
-        style={{ position: 'absolute', right: 14, bottom: panelH + 12 }}
+        style={{ position: 'absolute', right: mapRight + 14, bottom: (split ? insets.bottom : panelH) + 12 }}
       />
 
       {/* Pastki panel (maketdagi .actionbar.map-actions > .bottom-panel) */}
+      {split ? (
+        // Yotiq planshet: xarita chapda, amallar o'ngda (xaritani yopmaydi).
+        <View className="absolute bottom-0 right-0 top-0 border-l border-dline bg-surface" style={{ width: mapRight, paddingTop: insets.top }}>
+          <ScrollView
+            contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', padding: 20, paddingRight: 20 + insets.right, paddingBottom: insets.bottom + 20 }}
+            showsVerticalScrollIndicator={false}
+          >
+            <View className="mb-4">
+              <TruckLink state={link} discountedKm={s.gps?.discountedKm} onFix={track.fix} />
+            </View>
+            {panel}
+          </ScrollView>
+        </View>
+      ) : (
       <View
         onLayout={(e) => setPanelH(Math.round(e.nativeEvent.layout.height))}
-        className={`absolute bottom-0 left-0 right-0 rounded-t-[24px] bg-white px-4 ${compact ? 'pt-2.5' : 'pt-3.5'}`}
+        className={`absolute bottom-0 left-0 right-0 rounded-t-[24px] bg-surface px-4 ${compact ? 'pt-2.5' : 'pt-3.5'}`}
         style={{
           paddingBottom: insets.bottom + (compact ? 10 : 14),
           shadowColor: drv.dark,
@@ -522,25 +550,28 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
           elevation: 12,
         }}
       >
+        <View className="w-full self-center" style={{ maxWidth: 680 }}>
         <View className={compact ? 'mb-2' : 'mb-3'}>
           <TruckLink state={link} discountedKm={s.gps?.discountedKm} compact={compact} onFix={track.fix} />
         </View>
         {panel}
+        </View>
       </View>
+      )}
 
       {toast.node}
 
       {/* Mashina to'ldi → poligonga */}
       <Sheet open={sheet === 'full'} onClose={() => setSheet(null)} icon="bus-outline" tone="amber" title={t.fullTitle}>
-        <View className="mt-3.5 rounded-dlg border border-[#F0DCB3] bg-warnSoft p-4">
-          <Text className="font-m600 text-[15px] leading-[22px] text-[#8A5A0A]">{t.fullNote}</Text>
+        <View className="mt-3.5 rounded-dlg border border-warnLine bg-warnSoft p-4">
+          <Text className="font-m600 text-[15px] leading-[22px] text-warnInk">{t.fullNote}</Text>
         </View>
         <View className="mt-3.5 flex-row items-center justify-between px-1">
           <Text className="mr-3 flex-1 font-m600 text-[16px] text-ink2" numberOfLines={2}>
             {s.mahallaName}
           </Text>
-          <Text className="font-m800 text-[16px] text-brand">
-            {s.streetsTotal > 0 ? `${pct}${t.pctDoneSuffix}` : ''}
+          <Text className="font-m800 text-[16px] text-brandInk">
+            {s.streetsTotal > 0 ? tf('pctDone', { n: pct }) : ''}
           </Text>
         </View>
         <View className="pt-4">
@@ -597,14 +628,14 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
                 }}
                 className="min-h-[58px] flex-row items-center rounded-dmd border-[1.5px] px-4 py-2 active:opacity-80"
                 style={{
-                  borderColor: checking ? drv.warn : st.done ? drv.brand : drv.line,
-                  backgroundColor: checking ? drv.warnSoft : st.done ? drv.accentSoft : drv.white,
+                  borderColor: checking ? drv.warn : st.done ? drv.brandInk : drv.line,
+                  backgroundColor: checking ? drv.warnSoft : st.done ? drv.accentSoft : drv.surface,
                 }}
               >
                 <Ionicons
                   name={checking ? 'time' : st.done ? 'checkmark-circle' : 'ellipse-outline'}
                   size={26}
-                  color={checking ? drv.warn : st.done ? drv.brand : drv.ink3}
+                  color={checking ? drv.warn : st.done ? drv.brandInk : drv.ink3}
                 />
                 <Text
                   className="ml-3 flex-1 font-m700 text-[17px] leading-[22px]"
@@ -633,13 +664,13 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         onClose={() => setSheet(null)}
         icon="alert"
         tone="amber"
-        title={`${t.finishLeftPrefix} ${remaining} ${t.finishLeftSuffix}`}
+        title={tf('finishLeft', { n: remaining })}
       >
         {unverified > 0 ? (
           <View className="mt-3 flex-row items-center rounded-dmd px-3.5 py-3" style={{ backgroundColor: drv.warnSoft }}>
             <Ionicons name="time" size={22} color={drv.warn} />
             <Text className="ml-2.5 flex-1 font-m700 text-[15px] leading-[21px]" style={{ color: drv.warnInk }}>
-              {unverified} {t.unverifiedLeft}
+              {tf('unverifiedLeft', { n: unverified })}
             </Text>
           </View>
         ) : null}
@@ -659,15 +690,15 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
                 }}
                 className="min-h-[58px] flex-row items-center rounded-dmd border-[1.5px] px-4 active:opacity-80"
                 style={{
-                  borderColor: on ? drv.brand : drv.line,
-                  backgroundColor: on ? drv.accentSoft : drv.white,
+                  borderColor: on ? drv.brandInk : drv.line,
+                  backgroundColor: on ? drv.accentSoft : drv.surface,
                 }}
               >
-                <Ionicons name={r.icon} size={24} color={on ? drv.brand : drv.ink2} />
+                <Ionicons name={r.icon} size={24} color={on ? drv.brandInk : drv.ink2} />
                 <Text className="ml-3 flex-1 font-m700 text-[17px]" style={{ color: on ? drv.accentInk : drv.ink }}>
                   {r.label}
                 </Text>
-                {on ? <Ionicons name="checkmark-circle" size={24} color={drv.brand} /> : null}
+                {on ? <Ionicons name="checkmark-circle" size={24} color={drv.brandInk} /> : null}
               </Pressable>
             );
           })}
@@ -744,6 +775,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
 }
 
 export default function SessionScreen() {
+  useAppearance();
   const { vehicle } = useSelectedVehicle();
   const plate = vehicle?.plate ?? '';
   const q = useActiveSession(plate, { poll: true });
@@ -759,7 +791,7 @@ export default function SessionScreen() {
   if (q.isLoading) {
     return (
       <View className="flex-1 items-center justify-center bg-dbg">
-        <ActivityIndicator color={drv.brand} size="large" />
+        <ActivityIndicator color={drv.brandInk} size="large" />
       </View>
     );
   }

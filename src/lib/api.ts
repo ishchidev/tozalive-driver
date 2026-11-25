@@ -1,6 +1,7 @@
 import { create, AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { getAppearance } from './appearance';
 import { tokenExpiresAt } from './auth-token';
 import { setClockOffset } from './queue-store';
 import { clearToken, getRefreshToken, getToken, setToken } from './secure-token';
@@ -95,6 +96,8 @@ const isAuthUrl = (url?: string) => !!url && /\/auth\/(login|refresh)$/.test(url
 const REFRESH_AHEAD_MS = 60_000;
 
 api.interceptors.request.use(async (config) => {
+  // Server kodli xatolarni ilova tilida qaytaradi.
+  config.headers.set('Accept-Language', getAppearance().lang);
   if (config.headers.get?.('Authorization')) return config;
   let token = await getToken();
   if (token && !isAuthUrl(config.url)) {

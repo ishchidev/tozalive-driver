@@ -16,6 +16,10 @@ export type ReportCategory =
 export interface DriverVehicle {
   plate: string;
   turi: string | null;
+  /** Mashina nomi ("ISUZU NQR 71 PL") va hajmi — balans ro'yxatidan; eski
+   *  backend yoki saqlangan nusxada bo'lmasligi mumkin. */
+  model?: string | null;
+  volumeM3?: number | null;
   haydovchi: string | null;
   tuman: string | null;
   holat: string;

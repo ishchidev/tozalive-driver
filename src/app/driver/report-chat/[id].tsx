@@ -33,6 +33,7 @@ import {
 import { AppBar, Chip, DCard, HazardBand, StateView } from '@/components/drv';
 import { drv, drvShadow } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
+import { useAppearance } from '@/lib/appearance';
 
 /** Chat ochiq turganda yangi javoblarni tekshirish oralig'i. So'rov arzon
  *  (`after=` kursori, odatda bo'sh javob) — javob deyarli darhol ko'rinadi. */
@@ -65,10 +66,11 @@ function ReportTicket({
   statusLabel: string;
   statusTone: React.ComponentProps<typeof Chip>['tone'];
 }) {
+  useAppearance();
   const cat = reportCategory(report.category);
   const icon = REPORT_STATUS_ICON[report.status];
   return (
-    <View className="overflow-hidden rounded-dlg border border-dline bg-white" style={drvShadow.sm}>
+    <View className="overflow-hidden rounded-dlg border border-dline bg-surface" style={drvShadow.sm}>
       <HazardBand height={8} />
       <View className="px-4 pb-4 pt-3.5">
         <View className="flex-row items-center">
@@ -76,7 +78,7 @@ function ReportTicket({
             <Ionicons name={cat?.icon ?? 'alert-circle-outline'} size={24} color={icon.fg} />
           </View>
           <View className="mr-2 flex-1">
-            <Text className="font-m800 text-[18px] leading-[23px] text-[#0E1A13]" numberOfLines={2}>
+            <Text className="font-m800 text-[18px] leading-[23px] text-dink" numberOfLines={2}>
               {cat?.label ?? report.category}
             </Text>
             <Text className="mt-0.5 font-m600 text-[15px] text-ink2" numberOfLines={2}>
@@ -86,7 +88,7 @@ function ReportTicket({
           <Chip label={statusLabel} tone={statusTone} small />
         </View>
         {report.note ? (
-          <Text className="mt-3 font-m500 text-[17px] leading-[25px] text-[#0E1A13]">{report.note}</Text>
+          <Text className="mt-3 font-m500 text-[17px] leading-[25px] text-dink">{report.note}</Text>
         ) : null}
       </View>
     </View>
@@ -98,6 +100,7 @@ const NODE = 36;
 
 /** Yo'l chizig'ining bir bo'lagi — qatorlar orasida uzluksiz davom etadi. */
 function Spine({ height }: { height?: number }) {
+  useAppearance();
   return (
     <View
       pointerEvents="none"
@@ -143,7 +146,8 @@ function LogEntry({
   last?: boolean;
   onPress?: () => void;
 }) {
-  const statusColor = statusTone === 'ok' ? drv.brand : statusTone === 'danger' ? drv.danger : drv.ink3;
+  useAppearance();
+  const statusColor = statusTone === 'ok' ? drv.brandInk : statusTone === 'danger' ? drv.danger : drv.ink3;
   const footer = [compact ? time : null, status].filter(Boolean).join('   ');
   const row = (
     <View className="flex-row" style={{ paddingBottom: last ? 4 : 18 }}>
@@ -167,7 +171,7 @@ function LogEntry({
       <View className="flex-1 pl-2">
         {compact ? null : (
           <View className="mb-1.5 flex-row items-center" style={{ minHeight: NODE }}>
-            <Text className="mr-2 flex-shrink font-m800 text-[16px]" style={{ color: mine ? drv.brand : drv.dark }} numberOfLines={1}>
+            <Text className="mr-2 flex-shrink font-m800 text-[16px]" style={{ color: mine ? drv.brandInk : drv.dark }} numberOfLines={1}>
               {name}
             </Text>
             {time ? <Text className="font-m700 text-[15px] text-ink2">{time}</Text> : null}
@@ -182,7 +186,7 @@ function LogEntry({
                   borderWidth: 1,
                   borderColor: drv.line,
                   borderLeftWidth: 5,
-                  borderLeftColor: statusTone === 'danger' ? drv.danger : drv.brand,
+                  borderLeftColor: statusTone === 'danger' ? drv.danger : drv.brandInk,
                 }
               : { backgroundColor: drv.dark }
           }
@@ -228,6 +232,7 @@ interface Entry {
 }
 
 function ReportChatInner() {
+  useAppearance();
   const { id: rawId } = useLocalSearchParams<{ id: string }>();
   const reportId = typeof rawId === 'string' ? rawId : '';
   const insets = useSafeAreaInsets();
@@ -429,7 +434,7 @@ function ReportChatInner() {
       <ScrollView
         ref={scroll}
         className="flex-1"
-        contentContainerStyle={{ padding: 16, paddingBottom: 12, flexGrow: 1 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 12, flexGrow: 1, width: '100%', maxWidth: 760, alignSelf: 'center' }}
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={toEnd}
       >
@@ -442,7 +447,7 @@ function ReportChatInner() {
         ) : null}
 
         {chat.isLoading ? (
-          <ActivityIndicator color={drv.brand} style={{ marginTop: 24 }} />
+          <ActivityIndicator color={drv.brandInk} style={{ marginTop: 24 }} />
         ) : chat.isError && !data ? (
           <DCard>
             <StateView
@@ -459,7 +464,7 @@ function ReportChatInner() {
               <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: drv.line }} />
             </View>
             <View className="flex-1 pl-2">
-              <Text className="font-m800 text-[18px] leading-[22px] text-[#0E1A13]">{t.chatEmptyTitle}</Text>
+              <Text className="font-m800 text-[18px] leading-[22px] text-dink">{t.chatEmptyTitle}</Text>
               {canWrite ? (
                 <Text className="mt-1 font-m500 text-[16px] leading-[23px] text-ink2">{t.chatEmptySub}</Text>
               ) : null}
@@ -476,7 +481,7 @@ function ReportChatInner() {
                   <View className="flex-row items-center rounded-pill px-3 py-1.5" style={{ backgroundColor: drv.accent }}>
                     <Ionicons name="arrow-down" size={15} color={drv.dark} />
                     <Text className="ml-1 font-m800 text-[14px]" style={{ color: drv.dark }}>
-                      {t.chatNewOne}
+                      {t.chatNewMark}
                     </Text>
                   </View>
                 </View>
@@ -498,18 +503,18 @@ function ReportChatInner() {
 
         {status === 'resolved' && canWrite ? (
           <View className="mt-1 flex-row items-center rounded-dmd bg-accentSoft px-3.5 py-3">
-            <Ionicons name="checkmark-circle" size={20} color={drv.brand} />
-            <Text className="ml-2 flex-1 font-m600 text-[15px] leading-[21px] text-[#03523F]">{t.chatResolvedNote}</Text>
+            <Ionicons name="checkmark-circle" size={20} color={drv.brandInk} />
+            <Text className="ml-2 flex-1 font-m600 text-[15px] leading-[21px] text-accentInk">{t.chatResolvedNote}</Text>
           </View>
         ) : null}
       </ScrollView>
 
       {canWrite ? (
         <View
-          className="border-t border-dline bg-white px-3 pt-3"
+          className="border-t border-dline bg-surface px-3 pt-3"
           style={{ paddingBottom: (keyboard > 0 ? keyboard : insets.bottom) + 12 }}
         >
-          <View className="flex-row items-end">
+          <View className="w-full flex-row items-end self-center" style={{ maxWidth: 734 }}>
             <TextInput
               value={text}
               onChangeText={setText}
@@ -519,7 +524,7 @@ function ReportChatInner() {
               maxLength={REPORT_MESSAGE_MAX}
               multiline
               textAlignVertical="top"
-              className="mr-2.5 max-h-[140px] min-h-[58px] flex-1 rounded-dmd border-[1.5px] border-dline bg-dbg px-4 py-3.5 font-m500 text-[18px] text-[#0E1A13]"
+              className="mr-2.5 max-h-[140px] min-h-[58px] flex-1 rounded-dmd border-[1.5px] border-dline bg-dbg px-4 py-3.5 font-m500 text-[18px] text-dink"
             />
             <Pressable
               accessibilityRole="button"

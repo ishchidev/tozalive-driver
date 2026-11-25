@@ -11,7 +11,9 @@ import { AppBar, Chip, DCard, PillButton, StateView } from '@/components/drv';
 import { QueueBanner } from '@/components/queue-banner';
 import { drv } from '@/theme/tokens';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
-import { MONTHS_LONG as MONTHS, t } from '@/lib/i18n';
+import { monthsLong, t } from '@/lib/i18n';
+import { useAppearance } from '@/lib/appearance';
+import { useLayout } from '@/components/layout';
 
 const HistoryRow = memo(function HistoryRow({
   item,
@@ -20,21 +22,22 @@ const HistoryRow = memo(function HistoryRow({
   item: WorkSessionSummary;
   onOpen: (s: WorkSessionSummary) => void;
 }) {
+  useAppearance();
   const active = item.status === 'active';
   const pct = pctText(item.progress, item.streetsTotal);
-  const date = fmtDateLong(item.serviceDate, MONTHS);
+  const date = fmtDateLong(item.serviceDate, monthsLong());
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={item.streetsTotal > 0 ? `${item.mahallaName}, ${date}, ${pct}` : `${item.mahallaName}, ${date}`}
       onPress={() => onOpen(item)}
-      className="mb-3 min-h-[76px] flex-row items-center rounded-dmd border border-dline bg-white p-4 active:bg-[#F5F8F5]"
+      className="mb-3 min-h-[76px] flex-1 flex-row items-center rounded-dmd border border-dline bg-surface p-4 active:bg-pressed"
     >
       <View className="mr-[13px] h-12 w-12 items-center justify-center rounded-dsm bg-accentSoft">
-        <Ionicons name="location-outline" size={24} color={drv.brand} />
+        <Ionicons name="location-outline" size={24} color={drv.brandInk} />
       </View>
       <View className="mr-2 flex-1">
-        <Text className="font-m700 text-[16px] leading-[23px] text-[#0E1A13]" numberOfLines={2}>
+        <Text className="font-m700 text-[16px] leading-[23px] text-dink" numberOfLines={2}>
           {item.mahallaName}
         </Text>
         <Text className="mt-0.5 font-m500 text-[14px] text-ink2" numberOfLines={2}>
@@ -44,7 +47,7 @@ const HistoryRow = memo(function HistoryRow({
       <View className="items-end">
         {/* Ko'chasiz mahallada foiz yo'q — yolg'iz "—" chalkashtiradi. */}
         {item.streetsTotal > 0 ? (
-          <Text className="mb-[5px] font-m800 text-[17px]" style={{ color: active ? drv.warnInk : drv.brand }}>
+          <Text className="mb-[5px] font-m800 text-[17px]" style={{ color: active ? drv.warnInk : drv.brandInk }}>
             {pct}
           </Text>
         ) : null}
@@ -57,6 +60,8 @@ const HistoryRow = memo(function HistoryRow({
 });
 
 export default function DriverHistory() {
+  useAppearance();
+  const { split } = useLayout();
   const { vehicle } = useSelectedVehicle();
   const plate = vehicle?.plate ?? '';
   const { data, isLoading, isError, refetch } = useQuery({
@@ -80,6 +85,7 @@ export default function DriverHistory() {
     <View className="flex-1 bg-dbg">
       <StatusBar style="light" />
       <AppBar
+        maxWidth={split ? 1080 : 760}
         title={t.historyTitle}
         sub={vehicle ? `${t.vehicleLine} ${fmtPlate(vehicle.plate)}` : undefined}
         right={
@@ -101,7 +107,7 @@ export default function DriverHistory() {
         </View>
       ) : isLoading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator color={drv.brand} size="large" />
+          <ActivityIndicator color={drv.brandInk} size="large" />
         </View>
       ) : isError && !data ? (
         <View className="flex-1 justify-center p-4">
@@ -111,10 +117,14 @@ export default function DriverHistory() {
         </View>
       ) : (
         <FlatList
+          // Ustunlar soni almashsa ro'yxat qayta quriladi (FlatList talabi).
+          key={split ? 'two' : 'one'}
+          numColumns={split ? 2 : 1}
+          columnWrapperStyle={split ? { gap: 12 } : undefined}
           data={data ?? []}
           keyExtractor={(s) => s.id}
           renderItem={renderItem}
-          contentContainerStyle={{ padding: 16, paddingBottom: 24, flexGrow: 1 }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 24, flexGrow: 1, width: '100%', maxWidth: split ? 1080 : 760, alignSelf: 'center' }}
           ListHeaderComponent={<QueueBanner stale={isError} />}
           refreshing={pull.refreshing}
           onRefresh={pull.onRefresh}

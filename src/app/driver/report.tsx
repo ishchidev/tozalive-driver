@@ -39,7 +39,7 @@ import {
   type IconName,
 } from '@/components/drv';
 import { drv } from '@/theme/tokens';
-import { t } from '@/lib/i18n';
+import { t, tf, uzText, type StringKey } from '@/lib/i18n';
 import {
   REPORT_CATEGORIES,
   REPORT_STATUS,
@@ -51,12 +51,15 @@ import { Toggle } from '@/components/toggle';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
 import { randomUUID } from 'expo-crypto';
 import { serverMessage } from '@/api/session';
+import { useAppearance } from '@/lib/appearance';
 
 const CATEGORIES = REPORT_CATEGORIES;
 
 /** Maket DRV-12 nosozlik turlari — backend kategoriyasi `vehicle_issue`,
- *  tanlangan tur izoh boshiga yoziladi ("Shina: …"). */
-const BREAKDOWN_REASONS = [t.br_engine, t.br_tire, t.br_electric, t.br_hydraulic, t.br_other];
+ *  tanlangan tur izoh boshiga yoziladi ("Shina: …") — dispetcher o'qishi uchun
+ *  ilova tilidan qat'i nazar o'zbekcha (uzText). */
+const BREAKDOWN_REASONS = ['br_engine', 'br_tire', 'br_electric', 'br_hydraulic', 'br_other'] as const satisfies readonly StringKey[];
+type BreakdownReason = (typeof BREAKDOWN_REASONS)[number];
 
 /** "Oxirgi xabarlar" — dispetcher javobi kelganini bilish uchun yangilanadi. */
 const REPORTS_POLL_MS = 15000;
@@ -64,6 +67,7 @@ const REPORTS_POLL_MS = 15000;
 /** Oxirgi xabar qatori: bosilsa — dispetcher bilan yozishma. Yangi javob
  *  bo'lsa qizil belgi va "N yangi javob" yozuvi (keksa haydovchi uchun so'z bilan). */
 function RecentReport({ r }: { r: DriverReport }) {
+  useAppearance();
   const cat = reportCategory(r.category);
   const st = REPORT_STATUS[r.status];
   const unread = r.unreadCount ?? 0;
@@ -73,7 +77,7 @@ function RecentReport({ r }: { r: DriverReport }) {
       accessibilityRole="button"
       accessibilityLabel={`${cat?.label ?? r.category}. ${st.label}. ${unread > 0 ? `${unread} ${t.chatNewOne}. ` : ''}${t.chatOpen}`}
       onPress={() => router.push({ pathname: '/driver/report-chat/[id]', params: { id: r.id } })}
-      className={`mb-2.5 rounded-dmd border bg-white px-4 py-3.5 active:bg-[#F5F8F5] ${
+      className={`mb-2.5 rounded-dmd border bg-surface px-4 py-3.5 active:bg-pressed ${
         unread > 0 ? 'border-[1.5px] border-danger' : 'border-dline'
       }`}
     >
@@ -85,7 +89,7 @@ function RecentReport({ r }: { r: DriverReport }) {
           <Ionicons name={cat?.icon ?? 'alert-circle-outline'} size={21} color={REPORT_STATUS_ICON[r.status].fg} />
         </View>
         <View className="mr-2 flex-1 self-center">
-          <Text className="font-m700 text-[16px] text-[#0E1A13]" numberOfLines={1}>
+          <Text className="font-m700 text-[16px] text-dink" numberOfLines={1}>
             {cat?.label ?? r.category}
           </Text>
           <Text className="mt-0.5 font-m500 text-[14px] text-ink2" numberOfLines={2}>
@@ -98,11 +102,11 @@ function RecentReport({ r }: { r: DriverReport }) {
         <Ionicons
           name={unread > 0 ? 'chatbubble-ellipses' : 'chatbubbles-outline'}
           size={20}
-          color={unread > 0 ? drv.danger : drv.brand}
+          color={unread > 0 ? drv.danger : drv.brandInk}
         />
         <Text
           className="ml-2 flex-1 font-m700 text-[15px]"
-          style={{ color: unread > 0 ? drv.danger : drv.brand }}
+          style={{ color: unread > 0 ? drv.dangerInk : drv.brandInk }}
           numberOfLines={1}
         >
           {unread > 0 ? `${unread} ${t.chatNewOne}` : count > 0 ? `${count} ${t.chatCount}` : t.chatWrite}
@@ -119,6 +123,7 @@ function RecentReport({ r }: { r: DriverReport }) {
 }
 
 function Option({ label, icon, selected, onPress }: { label: string; icon?: IconName; selected: boolean; onPress: () => void }) {
+  useAppearance();
   return (
     <Pressable
       accessibilityRole="radio"
@@ -126,17 +131,17 @@ function Option({ label, icon, selected, onPress }: { label: string; icon?: Icon
       accessibilityLabel={label}
       onPress={onPress}
       className={`mb-2.5 min-h-[62px] flex-row items-center rounded-dmd border-[1.5px] px-4 py-3 active:opacity-80 ${
-        selected ? 'border-brand bg-accentSoft' : 'border-dline bg-white'
+        selected ? 'border-brandInk bg-accentSoft' : 'border-dline bg-surface'
       }`}
     >
       <View
         className="h-7 w-7 items-center justify-center rounded-full border-2"
-        style={{ borderColor: selected ? drv.brand : drv.ink3 }}
+        style={{ borderColor: selected ? drv.brandInk : drv.ink3 }}
       >
         {selected ? <View className="h-3.5 w-3.5 rounded-full bg-brand" /> : null}
       </View>
-      {icon ? <Ionicons name={icon} size={24} color={selected ? drv.brand : drv.ink2} style={{ marginLeft: 12 }} /> : null}
-      <Text className="ml-3 flex-1 font-m600 text-[16px] text-[#0E1A13]">{label}</Text>
+      {icon ? <Ionicons name={icon} size={24} color={selected ? drv.brandInk : drv.ink2} style={{ marginLeft: 12 }} /> : null}
+      <Text className="ml-3 flex-1 font-m600 text-[16px] text-dink">{label}</Text>
     </Pressable>
   );
 }
@@ -148,6 +153,7 @@ interface SentState {
 }
 
 function DriverReportInner() {
+  const { scheme } = useAppearance();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ mode?: string }>();
   const breakdown = params.mode === 'breakdown';
@@ -163,7 +169,7 @@ function DriverReportInner() {
     : stop;
 
   const [category, setCategory] = useState<ReportCategory | null>(breakdown ? 'vehicle_issue' : null);
-  const [reason, setReason] = useState<string | null>(null);
+  const [reason, setReason] = useState<BreakdownReason | null>(null);
   const [note, setNote] = useState('');
   const [attachLoc, setAttachLoc] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -196,7 +202,8 @@ function DriverReportInner() {
         lng = pos?.lng;
       }
       const text = note.trim();
-      const fullNote = breakdown && reason ? (text ? `${reason}: ${text}` : reason) : text || undefined;
+      const why = reason ? uzText(reason) : '';
+      const fullNote = breakdown && reason ? (text ? `${why}: ${text}` : why) : text || undefined;
       // Offline navbat orqali: onlayn bo'lsa darhol, aks holda saqlanib keyin.
       const clientRequestId = prev?.id ?? randomUUID();
       attemptRef.current = { key, id: clientRequestId, lat, lng };
@@ -226,7 +233,7 @@ function DriverReportInner() {
       }
       attemptRef.current = null;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      const label = breakdown ? reason ?? t.cat_vehicle_issue : CATEGORIES.find((c) => c.key === category)?.label ?? category;
+      const label = breakdown ? t[reason ?? 'cat_vehicle_issue'] : CATEGORIES.find((c) => c.key === category)?.label ?? category;
       setSent({ result, label, withLocation });
       setNote('');
       setReason(null);
@@ -240,7 +247,7 @@ function DriverReportInner() {
   if (!ready) {
     return (
       <View className="flex-1 items-center justify-center bg-dbg">
-        <ActivityIndicator color={drv.brand} />
+        <ActivityIndicator color={drv.brandInk} />
       </View>
     );
   }
@@ -280,16 +287,16 @@ function DriverReportInner() {
     const queued = sent.result === 'queued';
     return (
       <View className="flex-1 bg-dbg">
-        <StatusBar style="dark" />
-        <ScrollView contentContainerStyle={{ padding: 16, paddingTop: insets.top + 34, paddingBottom: insets.bottom + 24 }}>
+        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+        <ScrollView contentContainerStyle={{ padding: 16, paddingTop: insets.top + 34, paddingBottom: insets.bottom + 24, width: '100%', maxWidth: 680, alignSelf: 'center' }}>
           <View className="items-center">
             <PopIcon
               icon={queued ? 'cloud-upload-outline' : 'checkmark'}
               size={82}
               bg={queued ? drv.warnSoft : breakdown ? drv.dangerSoft : drv.accentSoft}
-              color={queued ? drv.warn : breakdown ? drv.danger : drv.brand}
+              color={queued ? drv.warn : breakdown ? drv.danger : drv.brandInk}
             />
-            <Text accessibilityRole="header" className="mt-4 text-center font-m800 text-[24px] text-[#0E1A13]" style={{ letterSpacing: -0.4 }}>
+            <Text accessibilityRole="header" className="mt-4 text-center font-m800 text-[24px] text-dink" style={{ letterSpacing: -0.4 }}>
               {queued ? t.reportQueuedTitle : breakdown ? t.breakdownSentTitle : t.reportSentTitle}
             </Text>
             <Text className="mt-1.5 text-center font-m600 text-[15px] text-ink2">
@@ -315,11 +322,11 @@ function DriverReportInner() {
           </DCard>
 
           {!queued ? (
-            <View className="mt-3 flex-row items-center rounded-dlg border border-[#CFDCF8] bg-infoSoft p-4">
+            <View className="mt-3 flex-row items-center rounded-dlg border border-infoLine bg-infoSoft p-4">
               <ActivityIndicator color={drv.info} size="small" />
               <View className="ml-3 flex-1">
-                <Text className="font-m800 text-[16px] text-[#1F52C0]">{breakdown ? t.dispatcherWaiting : t.reportWaiting}</Text>
-                <Text className="mt-0.5 font-m600 text-[14px] text-[#3B62C0]">{session ? t.noRestartNeeded : t.reportWaitingHint}</Text>
+                <Text className="font-m800 text-[16px] text-infoInk">{breakdown ? t.dispatcherWaiting : t.reportWaiting}</Text>
+                <Text className="mt-0.5 font-m600 text-[14px] text-infoInk">{session ? t.noRestartNeeded : t.reportWaitingHint}</Text>
               </View>
             </View>
           ) : null}
@@ -344,19 +351,20 @@ function DriverReportInner() {
     <KeyboardAvoidingView className="flex-1 bg-dbg" behavior="padding">
       <StatusBar style="light" />
       <AppBar
+        maxWidth={680}
         title={breakdown ? t.breakdownTitle : t.reportTitle}
         sub={breakdown ? undefined : t.reportProblemSub}
         onBack={() => router.back()}
       />
 
       <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 24, width: '100%', maxWidth: 680, alignSelf: 'center' }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         {!breakdown && replied.length > 0 ? (
           <View className="mb-4">
-            <Text accessibilityRole="header" className="mb-2.5 font-m800 text-[17px] text-[#B02A2A]">
+            <Text accessibilityRole="header" className="mb-2.5 font-m800 text-[17px] text-dangerInk">
               {t.repliesTitle}
             </Text>
             {replied.map((r) => <RecentReport key={r.id} r={r} />)}
@@ -367,23 +375,23 @@ function DriverReportInner() {
             qizil faqat nosozlik rejimida. */}
         <View
           className={`flex-row items-center rounded-dlg border p-4 ${
-            breakdown ? 'border-[#F2D3D3] bg-dangerSoft' : 'border-dline bg-white'
+            breakdown ? 'border-dangerLine bg-dangerSoft' : 'border-dline bg-surface'
           }`}
         >
-          <Ionicons name={breakdown ? 'warning-outline' : 'bus-outline'} size={22} color={breakdown ? drv.danger : drv.brand} />
+          <Ionicons name={breakdown ? 'warning-outline' : 'bus-outline'} size={22} color={breakdown ? drv.danger : drv.brandInk} />
           <View className="ml-2.5 flex-1">
-            <Text className="font-m800 text-[16px] leading-[23px] text-[#0E1A13]" numberOfLines={2}>
+            <Text className="font-m800 text-[16px] leading-[23px] text-dink" numberOfLines={2}>
               {t.vehicleLine} {fmtPlate(plate)}
               {context ? ` · ${context.mahallaName}` : ''}
             </Text>
             <Text
-              className={`mt-0.5 font-m700 text-[14px] ${breakdown ? 'text-[#B02A2A]' : 'text-ink2'}`}
+              className={`mt-0.5 font-m700 text-[14px] ${breakdown ? 'text-dangerInk' : 'text-ink2'}`}
               numberOfLines={2}
             >
               {pct != null
-                ? `${pct}${t.pctDoneGps}`
+                ? tf('pctGps', { n: pct })
                 : shift.totalCount > 0
-                  ? `${shift.doneCount}/${shift.totalCount} ${t.mahallasUnit} ${t.doneUnit}`
+                  ? tf('stopsDone', { done: shift.doneCount, total: shift.totalCount })
                   : vehicle.tuman ?? ''}
             </Text>
           </View>
@@ -395,7 +403,7 @@ function DriverReportInner() {
             ? BREAKDOWN_REASONS.map((r) => (
                 <Option
                   key={r}
-                  label={r}
+                  label={t[r]}
                   selected={reason === r}
                   onPress={() => {
                     Haptics.selectionAsync().catch(() => {});
@@ -430,7 +438,7 @@ function DriverReportInner() {
             maxLength={900}
             multiline
             textAlignVertical="top"
-            className="min-h-[72px] rounded-dmd border-[1.5px] border-dline bg-white px-3.5 py-3 font-m500 text-[16px] text-[#0E1A13]"
+            className="min-h-[72px] rounded-dmd border-[1.5px] border-dline bg-surface px-3.5 py-3 font-m500 text-[16px] text-dink"
           />
         </View>
 
@@ -444,14 +452,14 @@ function DriverReportInner() {
             setAttachLoc((v) => !v);
           }}
           className={`mt-3 min-h-[62px] flex-row items-center rounded-dmd border-[1.5px] px-4 py-3 active:opacity-80 ${
-            attachLoc ? 'border-brand bg-accentSoft' : 'border-dline bg-white'
+            attachLoc ? 'border-brandInk bg-accentSoft' : 'border-dline bg-surface'
           }`}
         >
-          <View className="h-9 w-9 items-center justify-center rounded-full bg-white">
-            <Ionicons name={attachLoc ? 'location' : 'location-outline'} size={20} color={attachLoc ? drv.brand : drv.ink2} />
+          <View className="h-9 w-9 items-center justify-center rounded-full bg-surface">
+            <Ionicons name={attachLoc ? 'location' : 'location-outline'} size={20} color={attachLoc ? drv.brandInk : drv.ink2} />
           </View>
-          <Text className="ml-3 mr-3 flex-1 font-m600 text-[16px] text-[#0E1A13]">{t.attachLocation}</Text>
-          <Toggle value={attachLoc} on={drv.brand} off="#C3CEC8" />
+          <Text className="ml-3 mr-3 flex-1 font-m600 text-[16px] text-dink">{t.attachLocation}</Text>
+          <Toggle value={attachLoc} on={drv.brandInk} off={drv.ink3} />
         </Pressable>
 
         {!breakdown && !(replied.length > 0 && others.length === 0) ? (
@@ -459,10 +467,10 @@ function DriverReportInner() {
             <View className="mb-2.5 mt-7 flex-row items-center justify-between">
               <Text accessibilityRole="header" className="font-m700 text-[15px] text-ink2">{t.recentReports}</Text>
               {/* Ro'yxat faqat shu mashinaniki — raqami ko'rinib tursin. */}
-              <Text className="font-m800 text-[15px] text-[#0E1A13]">{fmtPlate(plate)}</Text>
+              <Text className="font-m800 text-[15px] text-dink">{fmtPlate(plate)}</Text>
             </View>
             {reports.isLoading ? (
-              <ActivityIndicator color={drv.brand} />
+              <ActivityIndicator color={drv.brandInk} />
             ) : reports.isError ? (
               <DCard>
                 <StateView icon="cloud-offline-outline" tone="red" title={t.loadFailed} action={t.retry} onAction={() => reports.refetch()} />
@@ -479,13 +487,14 @@ function DriverReportInner() {
       {/* Amal paneli — bosh barmoq zonasi */}
       {/* Klaviatura ochiq bo'lsa pastki xavfsiz zona qo'shilmaydi (aks holda
           tugma bilan klaviatura orasida bo'sh oq joy qolardi). */}
-      <View className="border-t border-dline bg-white px-4 pt-3" style={{ paddingBottom: keyboard > 0 ? 10 : insets.bottom + 14 }}>
+      <View className="border-t border-dline bg-surface px-4 pt-3" style={{ paddingBottom: keyboard > 0 ? 10 : insets.bottom + 14 }}>
         {error ? (
           <View accessibilityRole="alert" className="mb-2.5 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-2.5">
             <Ionicons name="alert-circle" size={17} color={drv.danger} />
-            <Text className="ml-2 flex-1 font-m600 text-[15px] text-[#B02A2A]">{error}</Text>
+            <Text className="ml-2 flex-1 font-m600 text-[15px] text-dangerInk">{error}</Text>
           </View>
         ) : null}
+        <View className="w-full self-center" style={{ maxWidth: 648 }}>
         <DButton
           label={breakdown ? t.breakdownSend : t.reportSendCta}
           variant={breakdown ? 'danger' : 'primary'}
@@ -495,6 +504,7 @@ function DriverReportInner() {
           loading={send.isPending}
           onPress={onSend}
         />
+        </View>
       </View>
     </KeyboardAvoidingView>
   );

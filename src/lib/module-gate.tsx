@@ -3,6 +3,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 import { colors } from '@/theme/tokens';
+import { useAppearance } from '@/lib/appearance';
 
 /**
  * Modul darajasidagi RBAC qo'riqchisi (defense-in-depth). Root `index.tsx`
@@ -20,6 +21,7 @@ export function ModuleGate({
   need: 'map' | 'drive' | 'drive-edit';
   children: React.ReactNode;
 }) {
+  useAppearance();
   const { ready, user } = useAuth();
   if (!ready) {
     return (

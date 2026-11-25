@@ -29,7 +29,7 @@ import { shortDate, useShift } from '@/lib/use-shift';
 import { useActiveSession } from '@/lib/use-session';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
 import { serviceHours } from '@/lib/geo';
-import { fmtKm, fmtPlate, fmtVehicleType, pctOf } from '@/lib/format';
+import { fmtKm, fmtPlate, fmtVehicle, pctOf } from '@/lib/format';
 import {
   AppBar,
   BrandLogo,
@@ -45,12 +45,11 @@ import {
   type IconName,
 } from '@/components/drv';
 import { QueueBanner } from '@/components/queue-banner';
+import { WorkDayCard, useWorkDay } from '@/components/work-day';
 import { drv } from '@/theme/tokens';
-import { t } from '@/lib/i18n';
-
-const WEEKDAY_FULL: Record<string, string> = {
-  mon: t.df_mon, tue: t.df_tue, wed: t.df_wed, thu: t.df_thu, fri: t.df_fri, sat: t.df_sat, sun: t.df_sun,
-};
+import { t, tf, weekdayFull } from '@/lib/i18n';
+import { useAppearance } from '@/lib/appearance';
+import { Page, useLayout } from '@/components/layout';
 
 /** Bosh sahifada Android "orqaga": modul tanlovchi xodim → rejim tanlash,
  *  oddiy haydovchi → ilovadan chiqish (hech qachon "/"ga qaytib, qayta
@@ -88,17 +87,18 @@ const VehicleRow = memo(function VehicleRow({
   item: DriverVehicle;
   onSelect: (v: DriverVehicle) => void;
 }) {
+  useAppearance();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={fmtPlate(item.plate)}
       onPress={() => onSelect(item)}
-      className="mb-2.5 min-h-[88px] flex-row items-center rounded-dmd border border-dline bg-white px-4 py-3.5 active:bg-[#F5F8F5]"
+      className="mb-2.5 min-h-[88px] flex-row items-center rounded-dmd border border-dline bg-surface px-4 py-3.5 active:bg-pressed"
     >
       <View className="mr-2 flex-1">
         <PlateBadge plate={item.plate} />
         <Text className="mt-2 font-m500 text-[15px] text-ink2" numberOfLines={1}>
-          {[item.tuman, fmtVehicleType(item.turi)].filter(Boolean).join(' · ') || '—'}
+          {[item.tuman, fmtVehicle(item)[0]].filter(Boolean).join(' · ') || '—'}
         </Text>
       </View>
       {item.holat === 'active' ? <Chip small label={t.moduleActive} tone="green" /> : null}
@@ -108,6 +108,7 @@ const VehicleRow = memo(function VehicleRow({
 });
 
 function VehiclePicker() {
+  useAppearance();
   const [search, setSearch] = useState('');
   const { select } = useSelectedVehicle();
   const { data, isLoading, isError, refetch } = useQuery({
@@ -133,22 +134,22 @@ function VehiclePicker() {
       <StatusBar style="light" />
       <AppBar title={t.chooseVehicle} sub={t.chooseVehicleSub} />
       <View className="px-4 pt-4">
-        <View className="h-[60px] flex-row items-center rounded-dmd border-[1.5px] border-dline bg-white px-4">
-          <Ionicons name="search" size={22} color={drv.brand} />
+        <View className="h-[60px] flex-row items-center rounded-dmd border-[1.5px] border-dline bg-surface px-4">
+          <Ionicons name="search" size={22} color={drv.brandInk} />
           <TextInput
             value={search}
             onChangeText={setSearch}
             placeholder={t.searchVehicle}
             placeholderTextColor={drv.ink3}
             accessibilityLabel={t.searchVehicle}
-            className="ml-2.5 h-full flex-1 font-m600 text-[18px] text-[#0E1A13] outline-none"
+            className="ml-2.5 h-full flex-1 font-m600 text-[18px] text-dink outline-none"
           />
         </View>
       </View>
 
       {isLoading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator color={drv.brand} size="large" />
+          <ActivityIndicator color={drv.brandInk} size="large" />
         </View>
       ) : isError ? (
         <StateView icon="cloud-offline-outline" tone="red" title={t.serverErrTitle} text={t.serverErrSub} action={t.retry} onAction={() => refetch()} />
@@ -158,7 +159,7 @@ function VehiclePicker() {
           keyExtractor={(v) => v.plate}
           renderItem={renderItem}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 24, width: '100%', maxWidth: 760, alignSelf: 'center' }}
           refreshing={pull.refreshing}
           onRefresh={pull.onRefresh}
           initialNumToRender={12}
@@ -173,6 +174,7 @@ function VehiclePicker() {
 // ─── Mashina biriktirilmagan (cheklangan haydovchi) ──────────────────────────
 
 function NotAssigned() {
+  useAppearance();
   const { retry } = useSelectedVehicle();
   return (
     <View className="flex-1 bg-dbg">
@@ -192,6 +194,7 @@ function NotAssigned() {
 /** /driver/me javob bermadi va saqlangan nusxa yo'q: mashina tanlashni
  *  ko'rsatmaymiz (biriktirilgan haydovchi boshqa mashinani tanlab qo'ymasin). */
 function ScopeUnknown() {
+  useAppearance();
   const { retry } = useSelectedVehicle();
   return (
     <View className="flex-1 bg-dbg">
@@ -227,9 +230,10 @@ const StopRow = memo(function StopRow({
   onToggle: (s: ShiftStop) => void;
   onOpen: (s: ShiftStop) => void;
 }) {
+  useAppearance();
   return (
     <View
-      className={`mb-2 flex-row items-center rounded-dmd border bg-white ${isCurrent ? 'border-brand' : 'border-dline'}`}
+      className={`mb-2 flex-row items-center rounded-dmd border bg-surface ${isCurrent ? 'border-brandInk' : 'border-dline'}`}
       style={isCurrent ? { borderWidth: 1.5 } : undefined}
     >
       <Pressable
@@ -245,7 +249,7 @@ const StopRow = memo(function StopRow({
           {stop.done ? (
             <Ionicons name="checkmark" size={26} color={drv.white} />
           ) : (
-            <Text className="font-m800 text-[19px] text-brand">{index + 1}</Text>
+            <Text className="font-m800 text-[19px] text-brandInk">{index + 1}</Text>
           )}
         </View>
         <View className="flex-1">
@@ -274,18 +278,18 @@ const StopRow = memo(function StopRow({
             className="h-14 w-14 items-center justify-center rounded-full active:opacity-70"
           >
             {pending ? (
-              <ActivityIndicator color={drv.brand} size="small" />
+              <ActivityIndicator color={drv.brandInk} size="small" />
             ) : (
               <Ionicons
                 name={stop.done ? 'checkmark-circle' : 'ellipse-outline'}
                 size={34}
-                color={stop.done ? drv.brand : drv.ink2}
+                color={stop.done ? drv.brandInk : drv.ink2}
               />
             )}
           </Pressable>
         ) : stop.done ? (
           <View className="h-12 w-12 items-center justify-center">
-            <Ionicons name="checkmark-circle" size={24} color={drv.brand} />
+            <Ionicons name="checkmark-circle" size={24} color={drv.brandInk} />
           </View>
         ) : null}
       </View>
@@ -325,6 +329,7 @@ function HeroTitle({ eyebrow, title, sub }: { eyebrow?: string; title: string; s
 }
 
 function RouteFacts({ streetCount, streetKm }: { streetCount: number | null; streetKm: number | null }) {
+  useAppearance();
   const hours = streetKm != null ? serviceHours(streetKm) : null;
   // 0 ko'cha / 0 km — xato emas, mahalla hali xaritalanmagan: nollar o'rniga izoh.
   if ((streetCount ?? 0) === 0 && (streetKm ?? 0) === 0) {
@@ -360,19 +365,20 @@ function QuickTile({
   badge?: number;
   badgeLabel?: string;
 }) {
+  useAppearance();
   const red = tone === 'red';
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={badge > 0 && badgeLabel ? `${label}. ${badge} ${badgeLabel}` : label}
       onPress={onPress}
-      className={`min-h-[112px] flex-1 justify-between rounded-dmd border bg-white p-3.5 active:bg-[#F5F8F5] ${
+      className={`min-h-[112px] flex-1 justify-between rounded-dmd border bg-surface p-3.5 active:bg-pressed ${
         badge > 0 ? 'border-[1.5px] border-danger' : 'border-dline'
       }`}
     >
       <View className="flex-row items-start justify-between">
         <View className="h-12 w-12 items-center justify-center rounded-dsm" style={{ backgroundColor: red ? drv.dangerSoft : drv.accentSoft }}>
-          <Ionicons name={icon} size={26} color={red ? drv.danger : drv.brand} />
+          <Ionicons name={icon} size={26} color={red ? drv.danger : drv.brandInk} />
         </View>
         {badge > 0 ? (
           <View className="h-8 min-w-[32px] items-center justify-center rounded-full bg-danger px-2">
@@ -380,11 +386,11 @@ function QuickTile({
           </View>
         ) : null}
       </View>
-      <Text className="mt-2.5 font-m700 text-[16px] leading-[21px] text-[#0E1A13]" numberOfLines={2}>
+      <Text className="mt-2.5 font-m700 text-[16px] leading-[21px] text-dink" numberOfLines={2}>
         {label}
       </Text>
       {badge > 0 && badgeLabel ? (
-        <Text className="mt-0.5 font-m700 text-[14px]" style={{ color: drv.danger }} numberOfLines={1}>
+        <Text className="mt-0.5 font-m700 text-[14px]" style={{ color: drv.dangerInk }} numberOfLines={1}>
           {badge} {badgeLabel}
         </Text>
       ) : null}
@@ -395,7 +401,9 @@ function QuickTile({
 // ─── Bosh sahifa (smena) ─────────────────────────────────────────────────────
 
 function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
+  useAppearance();
   const insets = useSafeAreaInsets();
+  const { split, sideWidth } = useLayout();
   const { clear, locked } = useSelectedVehicle();
   const { user } = useAuth();
   const canEdit = !!user?.canDriveEdit;
@@ -404,6 +412,7 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
   const active = useActiveSession(plate);
   const { data, isLoading, isError, refetch, stops, doneCount, totalCount, remainingCount, nextStop, sending, toggle } = shift;
   const session = active.session;
+  const day = useWorkDay(!!session);
   // Dispetcher javoblari — "Muammo haqida xabar" plitkasida qizil son.
   const reports = useQuery({
     queryKey: driverKeys.reports(plate),
@@ -432,6 +441,8 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
   const allDone = totalCount > 0 && remainingCount === 0;
   const currentSid = session?.mahallaServiceId ?? nextStop?.mahallaServiceId ?? null;
 
+  // Boshlash tugmasi bitta joyda: vazifa bor bo'lsa katta blokda, bo'lmasa kartada.
+  const heroStarts = !session && !!data && !allDone && !!nextStop;
   let hero: React.ReactNode;
   if (isLoading && !data) {
     hero = <ActivityIndicator color={drv.accent} size="large" style={{ paddingVertical: 48 }} />;
@@ -484,7 +495,12 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
         <View className="mb-3 h-16 w-16 items-center justify-center rounded-full bg-accent">
           <Ionicons name="checkmark" size={40} color={drv.dark} />
         </View>
-        <HeroTitle title={t.allDoneTitle} sub={`${doneCount}/${totalCount} ${t.mahallasUnit} ${t.doneUnit}`} />
+        <HeroTitle title={t.allDoneTitle} sub={tf('stopsDone', { done: doneCount, total: totalCount })} />
+        {day.shift ? (
+          <View className="mt-5">
+            <DButton label={t.dayEnd} variant="accent" size="xl" icon="stop" style={HERO_BUTTON} onPress={day.askEnd} />
+          </View>
+        ) : null}
       </>
     );
   } else {
@@ -492,6 +508,12 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
       <>
         <HeroTitle eyebrow={t.todayTask} title={nextStop.mahallaName} sub={nextStop.tuman ?? vehicle.tuman} />
         <RouteFacts streetCount={nextStop.streetCount ?? null} streetKm={nextStop.streetKm ?? null} />
+        {canEdit && day.canStart ? (
+          <View className="mt-5">
+            <DButton label={t.dayStart} variant="accent" size="xl" icon="play" style={HERO_BUTTON} loading={day.starting} onPress={day.start} />
+            <Text className="mt-3 font-m600 text-[14px] leading-[20px] text-white/80">{t.dayConsent}</Text>
+          </View>
+        ) : (
         <View className="mt-5">
           <DButton
             label={t.goToArea}
@@ -502,31 +524,22 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
             onPress={() => router.push({ pathname: '/driver/navigate', params: { sid: nextStop.mahallaServiceId } })}
           />
         </View>
+        )}
       </>
     );
   }
 
-  return (
-    <View className="flex-1 bg-dbg">
-      <StatusBar style="light" />
-      {/* Tepadan tortilganda ochiladigan joy to'q yashil — sarlavha bilan bir
-          rang (oq yo'l-yo'l bo'shliq ko'rinmasin). */}
-      <View pointerEvents="none" className="absolute left-0 right-0 top-0 bg-dark" style={{ height: '50%' }} />
-      <ScrollView
-        style={{ backgroundColor: 'transparent' }}
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom > 0 ? 16 : 24, backgroundColor: drv.bg }}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={pull.refreshing}
-            onRefresh={pull.onRefresh}
-            colors={[drv.brand]}
-            tintColor={drv.accent}
-            progressBackgroundColor={drv.white}
-          />
-        }
-      >
-        <View className="bg-dark px-4 pb-6" style={{ paddingTop: insets.top + 12 }}>
+  const refreshControl = (
+    <RefreshControl
+      refreshing={pull.refreshing}
+      onRefresh={pull.onRefresh}
+      colors={[drv.brandInk]}
+      tintColor={drv.accent}
+      progressBackgroundColor={drv.surface}
+    />
+  );
+  const heroBlock = (
+    <>
           <View className="mb-5 flex-row items-center justify-between">
             <BrandLogo size="sm" />
             {locked ? (
@@ -546,15 +559,16 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
           </View>
           {data ? (
             <Text className="mb-1 font-m600 text-[15px] text-white/80" numberOfLines={1}>
-              {WEEKDAY_FULL[data.weekDay] ?? ''}, {shortDate(data.date)}
+              {weekdayFull(data.weekDay)}, {shortDate(data.date)}
             </Text>
           ) : null}
           {hero}
-        </View>
-        <HazardBand />
-
+    </>
+  );
+  const content = (
         <View className="px-4 pt-4">
           <QueueBanner stale={isError && !!data} />
+          {canEdit ? <WorkDayCard day={day} startInHero={heroStarts} /> : null}
 
           <View className="flex-row gap-2.5">
             <QuickTile icon="calendar-outline" label={t.weeklyRoute} onPress={() => router.push('/driver/schedule')} />
@@ -564,8 +578,8 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
           {stops.length > 0 ? (
             <>
               <View className="mb-2.5 mt-6 flex-row items-center justify-between">
-                <Text accessibilityRole="header" className="font-m800 text-[19px] text-[#0E1A13]">{t.otherStopsHeading}</Text>
-                <Text className="font-m800 text-[17px] text-brand">
+                <Text accessibilityRole="header" className="font-m800 text-[19px] text-dink">{t.otherStopsHeading}</Text>
+                <Text className="font-m800 text-[17px] text-brandInk">
                   {doneCount}/{totalCount}
                 </Text>
               </View>
@@ -584,11 +598,55 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
             </>
           ) : null}
         </View>
+  );
+
+  return (
+    <View className="flex-1 bg-dbg">
+      <StatusBar style="light" />
+      {split ? (
+        // Yotiq planshet: bugungi topshiriq chapda doim ko'rinadi, ro'yxat o'ngda.
+        <View className="flex-1 flex-row">
+          <View className="bg-dark" style={{ width: sideWidth }}>
+            <ScrollView
+              contentContainerStyle={{ flexGrow: 1, padding: 24, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }}
+              showsVerticalScrollIndicator={false}
+            >
+              {heroBlock}
+            </ScrollView>
+            <HazardBand />
+          </View>
+          <ScrollView
+            className="flex-1"
+            contentContainerStyle={{ padding: 8, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24, paddingRight: insets.right + 8 }}
+            showsVerticalScrollIndicator={false}
+            refreshControl={refreshControl}
+          >
+            <Page max={760}>{content}</Page>
+          </ScrollView>
+        </View>
+      ) : (
+        <>
+      {/* Tepadan tortilganda ochiladigan joy to'q yashil — sarlavha bilan bir
+          rang (oq yo'l-yo'l bo'shliq ko'rinmasin). */}
+      <View pointerEvents="none" className="absolute left-0 right-0 top-0 bg-dark" style={{ height: '50%' }} />
+      <ScrollView
+        style={{ backgroundColor: 'transparent' }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: insets.bottom > 0 ? 16 : 24, backgroundColor: drv.bg }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={refreshControl}
+      >
+        <View className="bg-dark px-4 pb-6" style={{ paddingTop: insets.top + 12 }}>
+          <Page max={728}>{heroBlock}</Page>
+        </View>
+        <HazardBand />
+        <Page max={760}>{content}</Page>
       </ScrollView>
+        </>
+      )}
 
       <Sheet open={!!undoStop} onClose={() => setUndoStop(null)} icon="arrow-undo" tone="amber" title={t.undoStopTitle}>
         {undoStop ? (
-          <Text className="mt-2 text-center font-m700 text-[17px] text-[#0E1A13]" numberOfLines={2}>
+          <Text className="mt-2 text-center font-m700 text-[17px] text-dink" numberOfLines={2}>
             {undoStop.mahallaName}
           </Text>
         ) : null}
@@ -617,6 +675,7 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
 // ─── Entry ───────────────────────────────────────────────────────────────────
 
 export default function DriverHome() {
+  useAppearance();
   const { ready, vehicle, locked, scopeUnknown } = useSelectedVehicle();
   const { user } = useAuth();
   useHomeBackBehavior(!!(user?.canMap && user?.canDrive));

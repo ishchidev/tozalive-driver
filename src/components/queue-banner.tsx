@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Text, View } from 'react-native';
 import { Banner, DButton, Sheet } from '@/components/drv';
 import { useOfflineQueue } from '@/lib/offline-queue';
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
+import { useAppearance } from '@/lib/appearance';
 
 /** Oflayn navbat holati (maketdagi .banner-off / .banner-ok / xato).
  *  - navbatda amal bor → "N ta amal navbatda"
@@ -10,6 +11,7 @@ import { t } from '@/lib/i18n';
  *  - doimiy xato → qayta urinish; yana ketmasa — o'chirish taklifi
  *  `stale` = so'nggi so'rov tarmoq xatosi bilan tugadi (eski ma'lumot ko'rsatilmoqda). */
 export function QueueBanner({ stale, floating }: { stale?: boolean; floating?: boolean }) {
+  useAppearance();
   const { pending, failedCount, retryFailed, discardFailed } = useOfflineQueue();
   const [justSynced, setJustSynced] = useState(false);
   const prev = useRef(pending);
@@ -56,12 +58,12 @@ export function QueueBanner({ stale, floating }: { stale?: boolean; floating?: b
     failedCount > 0 ? (
       <Banner
         tone="error"
-        text={`${failedCount} ${t.offlineFailed}`}
+        text={tf('failedBanner', { n: failedCount })}
         action={retried ? t.failedWhatBtn : t.retryFailedBtn}
         onAction={() => (retried ? setSheet(true) : void retry())}
       />
     ) : pending > 0 ? (
-      <Banner tone="offline" text={`${pending} ${t.queuedBannerSuffix}`} />
+      <Banner tone="offline" text={tf('queuedBanner', { n: pending })} />
     ) : stale ? (
       <Banner tone="offline" text={t.staleBanner} />
     ) : justSynced ? (

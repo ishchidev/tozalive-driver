@@ -8,9 +8,11 @@ import { Button } from '@/components/ui';
 import { colors, drv } from '@/theme/tokens';
 import { BrandLogo } from '@/components/drv';
 import { t } from '@/lib/i18n';
+import { useAppearance } from '@/lib/appearance';
 
 
 export default function Index() {
+  useAppearance();
   const { ready, user, signOut } = useAuth();
 
   if (!ready) {

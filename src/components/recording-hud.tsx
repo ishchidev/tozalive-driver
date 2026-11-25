@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Animated, Easing, View } from 'react-native';
 import { colors } from '@/theme/tokens';
+import { useAppearance } from '@/lib/appearance';
 
 // Instrument-grade recording visuals for the mapper HUD. Pure RN Animated API
 // (no Reanimated babel plugin needed) so the pulse is reliable in Expo Go.
 
 /** Live "recording" dot with an expanding halo ring — the heartbeat of the HUD. */
 export function RecordingPulse({ size = 12, color = colors.record }: { size?: number; color?: string }) {
+  useAppearance();
   const [t] = useState(() => new Animated.Value(0));
   useEffect(() => {
     const loop = Animated.loop(
@@ -41,6 +43,7 @@ export function RecordingPulse({ size = 12, color = colors.record }: { size?: nu
 /** A softly pulsing red frame around the whole screen — peripheral cue that the
  *  device is actively recording while the driver is watching the road. */
 export function RecordingFrame() {
+  useAppearance();
   const [o] = useState(() => new Animated.Value(0.3));
   useEffect(() => {
     const loop = Animated.loop(

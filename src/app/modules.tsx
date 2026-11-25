@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth';
 import { AppBar, BrandLogo, DCard, type IconName } from '@/components/drv';
 import { drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
+import { useAppearance } from '@/lib/appearance';
 
 /** Rejim kartasi — haydovchi dizayn tizimida (Montserrat, drv tokenlari). */
 function ModuleCard({
@@ -20,6 +21,7 @@ function ModuleCard({
   icon: IconName;
   onPress: () => void;
 }) {
+  useAppearance();
   return (
     <Pressable
       accessibilityRole="button"
@@ -32,7 +34,7 @@ function ModuleCard({
           <Ionicons name={icon} size={32} color={drv.white} />
         </View>
         <View className="flex-1">
-          <Text className="font-m800 text-[21px] leading-[26px] text-[#0E1A13]" style={{ letterSpacing: -0.2 }}>
+          <Text className="font-m800 text-[21px] leading-[26px] text-dink" style={{ letterSpacing: -0.2 }}>
             {title}
           </Text>
           <Text className="mt-1 font-m500 text-[15px] leading-[22px] text-ink2" numberOfLines={2}>
@@ -46,6 +48,7 @@ function ModuleCard({
 }
 
 export default function Modules() {
+  useAppearance();
   const { user, signOut } = useAuth();
 
   // Chiqishdan keyin (yoki ruxsat o'zgarsa) bu ekran bo'sh qolib ketmasin:
@@ -58,22 +61,32 @@ export default function Modules() {
       <StatusBar style="light" />
       <AppBar
         right={
+          <View className="flex-row gap-2">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.settingsTitle}
+            onPress={() => router.push('/settings')}
+            className="h-12 w-12 items-center justify-center rounded-xl bg-white/15 active:opacity-70"
+          >
+            <Ionicons name="settings-outline" size={22} color={drv.white} />
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t.signOut}
             onPress={signOut}
-            className="h-11 w-11 items-center justify-center rounded-xl bg-white/15 active:opacity-70"
+            className="h-12 w-12 items-center justify-center rounded-xl bg-white/15 active:opacity-70"
           >
-            <Ionicons name="log-out-outline" size={20} color={drv.white} />
+            <Ionicons name="log-out-outline" size={22} color={drv.white} />
           </Pressable>
+          </View>
         }
       >
         <BrandLogo size="sm" />
       </AppBar>
 
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
         <Text className="font-m600 text-[15px] text-ink2">{t.welcome}</Text>
-        <Text accessibilityRole="header" className="mb-4 mt-0.5 font-m800 text-[24px] text-[#0E1A13]" style={{ letterSpacing: -0.3 }}>
+        <Text accessibilityRole="header" className="mb-4 mt-0.5 font-m800 text-[24px] text-dink" style={{ letterSpacing: -0.3 }}>
           {t.chooseModule}
         </Text>
 

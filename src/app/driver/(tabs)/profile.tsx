@@ -7,11 +7,13 @@ import { useAuth } from '@/lib/auth';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
 import { useOfflineQueue } from '@/lib/offline-queue';
 import { prettyUzPhone } from '@/lib/phone';
-import { fmtPlate, fmtVehicleType } from '@/lib/format';
+import { fmtPlate, fmtVehicle } from '@/lib/format';
 import { AppBar, DButton, DCard, ListItem, PlateBadge, Sheet } from '@/components/drv';
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
+import { useAppearance } from '@/lib/appearance';
 
 export default function DriverProfile() {
+  useAppearance();
   const { user, signOut } = useAuth();
   const { vehicle, profile, locked, clear } = useSelectedVehicle();
   const [confirm, setConfirm] = useState(false);
@@ -20,17 +22,17 @@ export default function DriverProfile() {
 
   const name = profile?.fullName || vehicle?.haydovchi || t.driver;
   const phone = prettyUzPhone(profile?.phone) ?? t.notSet;
-  const vehicleLine = vehicle ? fmtVehicleType(vehicle.turi) || fmtPlate(vehicle.plate) : t.noVehicleTitle;
+  const vehicleLine = vehicle ? fmtVehicle(vehicle).join('\n') || fmtPlate(vehicle.plate) : t.noVehicleTitle;
   const version = Constants.expoConfig?.version ?? '';
   const canSwitchMode = !!(user?.canMap && user?.canDrive);
 
   return (
     <View className="flex-1 bg-dbg">
       <StatusBar style="light" />
-      <AppBar title={t.profileTitle} />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
+      <AppBar maxWidth={680} title={t.profileTitle} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24, width: '100%', maxWidth: 680, alignSelf: 'center' }} showsVerticalScrollIndicator={false}>
         <DCard className="p-[18px]">
-          <Text accessibilityRole="header" className="font-m800 text-[26px] leading-[32px] text-[#0E1A13]" numberOfLines={3}>
+          <Text accessibilityRole="header" className="font-m800 text-[26px] leading-[32px] text-dink" numberOfLines={3}>
             {name}
           </Text>
           {vehicle ? (
@@ -45,6 +47,10 @@ export default function DriverProfile() {
           <ListItem flat icon="call-outline" title={t.phoneRow} sub={phone} />
           <ListItem flat last icon="location-outline" title={t.districtRow} sub={vehicle?.tuman ?? t.notSet} />
         </DCard>
+
+        <View className="mt-3">
+          <ListItem icon="settings-outline" title={t.settingsTitle} sub={t.settingsSub} chevron onPress={() => router.push('/settings')} />
+        </View>
 
         {canSwitchMode ? (
           <View className="mt-3">
@@ -87,9 +93,9 @@ export default function DriverProfile() {
 
       <Sheet open={confirm} onClose={() => setConfirm(false)} icon="log-out-outline" tone="red" title={t.signOutConfirmTitle}>
         {unsent > 0 ? (
-          <View accessibilityRole="alert" className="mt-3.5 rounded-dlg border border-[#F0DCB3] bg-warnSoft p-4">
-            <Text className="font-m700 text-[15px] leading-[22px] text-[#8A5A0A]">
-              {unsent} {t.signOutPendingNote}
+          <View accessibilityRole="alert" className="mt-3.5 rounded-dlg border border-warnLine bg-warnSoft p-4">
+            <Text className="font-m700 text-[15px] leading-[22px] text-warnInk">
+              {tf('signOutPending', { n: unsent })}
             </Text>
           </View>
         ) : null}

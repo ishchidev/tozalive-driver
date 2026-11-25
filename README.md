@@ -144,3 +144,11 @@ git clone https://github.com/ishchidev/tozalive-driver.git driver
 | [tozahudud-landing](https://github.com/ishchidev/tozahudud-landing) | Sayt: tozalive.uz (Next.js) |
 | [tozahudud-devops](https://github.com/ishchidev/tozahudud-devops) | Helm, ArgoCD, muhit sozlamalari |
 | [tozahudud-platform](https://github.com/ishchidev/tozahudud-platform) | Asosiy monorepo: prod admin, backend va aholi ilovasi hozircha shundan chiqadi |
+
+## Logo and icons
+
+The mark is drawn in code: `brand/shield.cjs` (frame, colours) and `brand/truck.cjs` (what is inside);
+`brand/premium.cjs` renders it as enamel and metal.
+`node brand/build.cjs` rewrites every icon in `assets/images` and the store files in `brand/out`; do not
+retouch those by hand. It needs `sharp` (`npx -y -p sharp@0.34.4 node brand/build.cjs`). Rules for using the
+logo are in `brand/out/brend-qollanma.pdf`. Icon and splash changes need a new native build, not an OTA update.

@@ -9,17 +9,18 @@ import { DButton, type IconName } from '@/components/drv';
 import { isNotCounting, type LinkState } from '@/lib/tracking/link-state';
 import { drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
+import { useAppearance } from '@/lib/appearance';
 
 const LINE: Record<'truck' | 'phone' | 'waiting', { title: string; sub: string; fg: string; bg: string }> = {
-  truck: { title: t.linkTruck, sub: t.linkTruckSub, fg: drv.accentInk, bg: drv.accentSoft },
-  phone: { title: t.linkPhone, sub: t.linkPhoneSub, fg: drv.infoInk, bg: drv.infoSoft },
-  waiting: { title: t.linkWaiting, sub: t.linkWaitingSub, fg: drv.ink2, bg: drv.bg },
+  get truck() { return { title: t.linkTruck, sub: t.linkTruckSub, fg: drv.accentInk, bg: drv.accentSoft }; },
+  get phone() { return { title: t.linkPhone, sub: t.linkPhoneSub, fg: drv.infoInk, bg: drv.infoSoft }; },
+  get waiting() { return { title: t.linkWaiting, sub: t.linkWaitingSub, fg: drv.ink2, bg: drv.bg }; },
 };
 
 const ALARM: Record<'separated' | 'on_foot' | 'mock', { title: string; sub: string; left: IconName; right: IconName }> = {
-  separated: { title: t.linkSeparated, sub: t.linkSeparatedSub, left: 'bus', right: 'phone-portrait' },
-  on_foot: { title: t.linkOnFoot, sub: t.linkOnFootSub, left: 'bus', right: 'walk' },
-  mock: { title: t.linkMock, sub: t.linkMockSub, left: 'bus', right: 'warning' },
+  get separated() { return { title: t.linkSeparated, sub: t.linkSeparatedSub, left: 'bus' as IconName, right: 'phone-portrait' as IconName }; },
+  get on_foot() { return { title: t.linkOnFoot, sub: t.linkOnFootSub, left: 'bus' as IconName, right: 'walk' as IconName }; },
+  get mock() { return { title: t.linkMock, sub: t.linkMockSub, left: 'bus' as IconName, right: 'warning' as IconName }; },
 };
 
 /** Mashina — chiziq — telefon. Uzilgan chiziq = yo'l hisoblanmayapti. */
@@ -68,6 +69,7 @@ export function TruckLink({
   compact?: boolean;
   onFix: () => void;
 }) {
+  useAppearance();
   useAlarm(state);
   const alarm = isNotCounting(state);
   const [enter] = useState(() => new Animated.Value(1));
@@ -138,7 +140,7 @@ export function TruckLink({
     >
       <LinkGlyph left="bus" right="phone-portrait" broken={false} color={state === 'waiting' ? drv.ink3 : l.fg} size={20} />
       <View className="ml-3 flex-1">
-        <Text className="font-m700 text-[15px] leading-[20px]" style={{ color: l.fg }} numberOfLines={1}>
+        <Text className="font-m700 text-[15px] leading-[20px]" style={{ color: l.fg }} numberOfLines={2}>
           {l.title}
         </Text>
         {compact ? null : (

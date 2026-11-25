@@ -7,9 +7,11 @@ import React, {
   useState,
 } from 'react';
 import { AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, refreshSession, setRefreshedHandler, setUnauthorizedHandler } from './api';
 import { clearToken, getRefreshToken, getToken, setRefreshToken, setToken } from './secure-token';
 import { flushTrack, stopTracking } from './tracking/tracker';
+import { workday } from './tracking/workday';
 import { queryClient } from './query-client';
 
 import { userFromToken, type AuthUser } from './auth-token';
@@ -32,6 +34,8 @@ interface AuthState {
   /** `login` — username YOKI telefon (+998…). Telefon bo'lsa `{phone}` yuboriladi. */
   signIn: (login: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Hisob serverda o'chirildi: telefondagi izlari ham o'chadi (serverga so'rov yo'q). */
+  forgetAccount: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
@@ -41,9 +45,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
 
   const signOut = useCallback(async () => {
-    // Kuzatuv shu hisobga tegishli: to'xtaydi, qolgan nuqtalar token bor paytda yuboriladi.
+    // Kuzatuv shu hisobga tegishli: to'xtaydi, qolgan nuqtalar va ish kunining tugashi
+    // token bor paytda yuboriladi (internet bo'lmasa 2 soniyadan ortiq kutmaydi).
     await stopTracking().catch(() => {});
-    await flushTrack(2_000).catch(() => {});
+    await workday.end().catch(() => {});
+    await Promise.all([
+      flushTrack(2_000).catch(() => {}),
+      Promise.race([workday.sync().catch(() => {}), new Promise((r) => setTimeout(r, 2_000))]),
+    ]);
     const token = await getToken().catch(() => null);
     setUser(null);
     queryClient.clear();
@@ -57,8 +66,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const forgetAccount = useCallback(async () => {
+    const id = user?.id;
+    await stopTracking().catch(() => {});
+    await workday.forget().catch(() => {});
+    await clearToken();
+    // Telefondagi nusxalar (profil, smena, sessiya, navbat, yozishma) — shaxsiy ma'lumot.
+    try {
+      const keys = await AsyncStorage.getAllKeys();
+      await AsyncStorage.multiRemove(
+        keys.filter((k) => (id && k.includes(id)) || /^driver_(copy|track|workday|me|selected|chat|queue)/.test(k)),
+      );
+    } catch {
+      // Ombor ochilmadi — token baribir o'chirilgan.
+    }
+    queryClient.clear();
+    setUser(null);
+  }, [user?.id]);
+
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      // Server chiqarib yubordi (hisob bloklandi/o'chirildi): telefon yozishni
+      // ham to'xtatadi — hisobsiz odamning joyi kuzatilmasin.
+      void stopTracking().catch(() => {});
+      void workday.forget().catch(() => {});
       setUser(null);
       queryClient.clear();
     });
@@ -123,8 +154,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [user, signOut]);
 
   const value = useMemo<AuthState>(
-    () => ({ ready, user, signIn, signOut }),
-    [ready, user, signIn, signOut],
+    () => ({ ready, user, signIn, signOut, forgetAccount }),
+    [ready, user, signIn, signOut, forgetAccount],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -14,15 +14,20 @@ import { Redirect, router } from 'expo-router';
 import { isAxiosError } from 'axios';
 import { useAuth } from '@/lib/auth';
 import { BrandLogo, DButton, DField, gradient, HazardBand } from '@/components/drv';
-import { drv } from '@/theme/tokens';
-import { t } from '@/lib/i18n';
+import { drv, fixed } from '@/theme/tokens';
+import { serverText, t } from '@/lib/i18n';
 import { formatUzPhone, phoneDigits } from '@/lib/phone';
+import { useAppearance } from '@/lib/appearance';
+import { LanguagePicker, LanguageWelcome } from '@/components/settings-controls';
+import { useLayout } from '@/components/layout';
 
 type Mode = 'phone' | 'username';
 
 export default function Login() {
+  const { langPicked } = useAppearance();
   const { user, ready, signIn } = useAuth();
   const insets = useSafeAreaInsets();
+  const { split, sideWidth } = useLayout();
   const [mode, setMode] = useState<Mode>('phone');
   const [phone, setPhone] = useState('');
   const [username, setUsername] = useState('');
@@ -61,7 +66,7 @@ export default function Login() {
       const serverMsg = isAxiosError(err) ? (err.response?.data as { message?: unknown } | undefined)?.message : undefined;
       if (status === 401) setError(mode === 'phone' ? t.loginErrorPhone : t.loginError);
       // 403 — ariza hali ko'rib chiqilmoqda / rad etilgan: server matni aniq.
-      else if (status === 403 && typeof serverMsg === 'string') setError(serverMsg);
+      else if (status === 403 && typeof serverMsg === 'string') setError(serverText(serverMsg));
       else if (status === 429) setError(t.loginRateLimit);
       else setError(t.loginUnavailable);
     } finally {
@@ -83,26 +88,44 @@ export default function Login() {
     >
       <StatusBar style="light" />
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1 }}
+        contentContainerStyle={{ flexGrow: 1, flexDirection: split ? 'row' : 'column' }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         {/* HERO */}
         <View
-          className="overflow-hidden px-6 pb-10"
-          style={[{ paddingTop: insets.top + 48 }, gradient('linear-gradient(160deg, #0A3A22, #072E1B)', drv.dark)]}
+          className={split ? 'justify-center overflow-hidden px-8' : 'overflow-hidden px-6 pb-10'}
+          style={[
+            split ? { width: sideWidth, paddingLeft: insets.left + 32 } : { paddingTop: insets.top + 48 },
+            gradient('linear-gradient(160deg, #0A3A22, #072E1B)', fixed.dark),
+          ]}
         >
           <View className="items-center">
             <BrandLogo />
-            <Text className="mt-6 text-center font-m800 text-[24px] text-white">{t.loginTitle}</Text>
-            <Text className="mt-2 text-center font-m500 text-[15px] text-white/70">{t.loginOrg}</Text>
+            {/* Til tanlanmaguncha bitta tildagi matn chiqmaydi. */}
+            {langPicked ? (
+              <>
+                <Text className="mt-6 text-center font-m800 text-[24px] text-white">{t.loginTitle}</Text>
+                <Text className="mt-2 text-center font-m500 text-[15px] text-white/70">{t.loginOrg}</Text>
+              </>
+            ) : null}
           </View>
         </View>
 
-        <HazardBand />
+        {split ? null : <HazardBand />}
 
         {/* FORM */}
-        <View className="flex-1 px-4 pt-5">
+        <View className="flex-1 items-center">
+        <View
+          className={`w-full flex-1 px-4 ${split ? 'justify-center' : 'pt-5'}`}
+          style={{ maxWidth: 520, paddingTop: split ? insets.top + 24 : undefined }}
+        >
+          {!langPicked ? (
+            <View className={split ? '' : 'pt-4'}>
+              <LanguageWelcome />
+            </View>
+          ) : (
+          <>
           {mode === 'phone' ? (
             <DField
               label={t.phoneLabel}
@@ -171,7 +194,7 @@ export default function Login() {
               className="mt-3 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-3"
             >
               <Ionicons name="alert-circle" size={17} color={drv.danger} />
-              <Text className="ml-2 flex-1 font-m600 text-[15px] text-[#B02A2A]">{error}</Text>
+              <Text className="ml-2 flex-1 font-m600 text-[15px] text-dangerInk">{error}</Text>
             </View>
           ) : null}
 
@@ -189,7 +212,7 @@ export default function Login() {
             />
           </View>
 
-          <View className="flex-1" />
+          {split ? <View className="h-6" /> : <View className="flex-1" />}
 
           <Pressable
             accessibilityRole="button"
@@ -200,19 +223,27 @@ export default function Login() {
             <Ionicons
               name={mode === 'phone' ? 'person-outline' : 'call-outline'}
               size={15}
-              color={drv.brand}
+              color={drv.brandInk}
             />
-            <Text className="ml-1.5 font-m700 text-[15px] text-brand">
+            <Text className="ml-1.5 font-m700 text-[15px] text-brandInk">
               {mode === 'phone' ? t.loginWithUsername : t.loginWithPhone}
             </Text>
           </Pressable>
 
+          <View className="mt-4">
+            <LanguagePicker compact />
+          </View>
+          </>
+          )}
+
+          {langPicked || split ? null : <View className="flex-1" />}
           <Text
-            className="mb-2 mt-1 text-center font-m500 text-[14px] text-ink2"
+            className="mb-2 mt-3 text-center font-m500 text-[14px] text-ink2"
             style={{ marginBottom: insets.bottom + 12 }}
           >
-            {t.appVersionLine} {version}
+            {langPicked ? `${t.appVersionLine} ${version}` : version}
           </Text>
+        </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

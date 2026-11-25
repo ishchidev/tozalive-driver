@@ -8,12 +8,14 @@ import { fetchSession, sessionKeys, type WorkSession } from '@/api/session';
 import { fmtDateLong, fmtKm, fmtPlate, fmtWork, pctOf, pctText } from '@/lib/format';
 import { AppBar, Chip, DButton, DCard, StateView, SuccessHero, SumRow } from '@/components/drv';
 import { drv } from '@/theme/tokens';
-import { MONTHS_LONG, t } from '@/lib/i18n';
+import { monthsLong, t, tf } from '@/lib/i18n';
+import { useAppearance } from '@/lib/appearance';
 
-const NO_STREETS = t.noStreetsShort.charAt(0).toUpperCase() + t.noStreetsShort.slice(1);
+const noStreets = () => t.noStreetsShort.charAt(0).toUpperCase() + t.noStreetsShort.slice(1);
 
 /** Yo'l manbai va hisoblanmagan yo'l — haydovchi dispetcher bilan bir xil raqamni ko'radi. */
 function GpsRows({ s }: { s: WorkSession }) {
+  useAppearance();
   if (!s.gps) return null;
   return (
     <>
@@ -24,6 +26,7 @@ function GpsRows({ s }: { s: WorkSession }) {
 }
 
 function Rows({ s }: { s: WorkSession }) {
+  useAppearance();
   return (
     <>
       <SumRow k={t.areaRow} v={s.mahallaName} />
@@ -33,7 +36,7 @@ function Rows({ s }: { s: WorkSession }) {
           <SumRow k={t.progress} v={pctText(s.progress, s.streetsTotal)} accent />
         </>
       ) : (
-        <SumRow k={t.servicedStreets} v={NO_STREETS} />
+        <SumRow k={t.servicedStreets} v={noStreets()} />
       )}
       <SumRow k={t.distanceTravelled} v={`${fmtKm(s.distanceKm)} km`} />
       <SumRow k={t.workTimeRow} v={fmtWork(s.workSeconds, { h: t.hoursWord, m: t.minLong })} />
@@ -45,6 +48,7 @@ function Rows({ s }: { s: WorkSession }) {
 }
 
 export default function SessionDetail() {
+  useAppearance();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id: string; done?: string }>();
   const id = String(params.id ?? '');
@@ -72,7 +76,7 @@ export default function SessionDetail() {
   if (isLoading) {
     return (
       <View className="flex-1 items-center justify-center bg-dbg">
-        <ActivityIndicator color={drv.brand} size="large" />
+        <ActivityIndicator color={drv.brandInk} size="large" />
       </View>
     );
   }
@@ -104,8 +108,8 @@ export default function SessionDetail() {
       <View className="flex-1 bg-dbg">
         <StatusBar style="light" />
         <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
-          <SuccessHero title={t.workFinished} sub={`${data.mahallaName} · ${data.streetsTotal > 0 ? `${pct}${t.pctDoneSuffix}` : t.noStreetsShort}`} />
-          <View className="p-4">
+          <SuccessHero title={t.workFinished} sub={`${data.mahallaName} · ${data.streetsTotal > 0 ? tf('pctDone', { n: pct }) : t.noStreetsShort}`} />
+          <View className="w-full self-center p-4" style={{ maxWidth: 680 }}>
             <DCard className="px-[18px] py-1">
               <Rows s={data} />
             </DCard>
@@ -122,11 +126,11 @@ export default function SessionDetail() {
   return (
     <View className="flex-1 bg-dbg">
       <StatusBar style="light" />
-      <AppBar title={data.mahallaName} sub={fmtDateLong(data.serviceDate, MONTHS_LONG)} onBack={() => router.back()} />
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
+      <AppBar title={data.mahallaName} maxWidth={680} sub={fmtDateLong(data.serviceDate, monthsLong())} onBack={() => router.back()} />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, width: '100%', maxWidth: 680, alignSelf: 'center' }} showsVerticalScrollIndicator={false}>
         <DCard className="px-[18px] pb-1 pt-[18px]">
           <View className="mb-1.5 flex-row items-start justify-between">
-            <Text className="mr-3 flex-1 font-m700 text-[21px] leading-[28px] text-[#0E1A13]" numberOfLines={3}>
+            <Text className="mr-3 flex-1 font-m700 text-[21px] leading-[28px] text-dink" numberOfLines={3}>
               {data.mahallaName}
             </Text>
             <Chip label={finished ? t.statusFinished : t.statusActiveShort} tone={finished ? 'green' : 'amber'} />
@@ -138,7 +142,7 @@ export default function SessionDetail() {
             </>
           ) : (
             // "0 / 0" va "—" o'rniga — mahalla ko'chalari hali xaritada yo'q.
-            <SumRow k={t.streetsRow} v={NO_STREETS} />
+            <SumRow k={t.streetsRow} v={noStreets()} />
           )}
           <SumRow k={t.distanceRow} v={`${fmtKm(data.distanceKm)} km`} />
           <SumRow k={t.workTimeRow} v={fmtWork(data.workSeconds, { h: t.hoursWord, m: t.minLong })} />

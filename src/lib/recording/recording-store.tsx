@@ -61,7 +61,8 @@ export interface RecorderState {
   syncing: boolean;
   hasUnsynced: boolean;
   start: (mahallaId: string) => Promise<{ ok: boolean; error?: string }>;
-  stop: () => Promise<void>;
+  /** `empty` — birorta GPS nuqta yozilmagan (saqlaydigan narsa yo'q, qoralama yopildi). */
+  stop: () => Promise<{ empty: boolean }>;
   discard: () => Promise<void>;
   /** Coordinates as GeoJSON [lng,lat] for submitting a street. */
   toLineString: () => LngLat[];
@@ -333,24 +334,6 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
     [flush, onFix, persist, ownerToken, storageKey],
   );
 
-  const stop = useCallback(async () => {
-    if (watcher.current) {
-      watcher.current.remove();
-      watcher.current = null;
-    }
-    stopTimers();
-    const j = journal.current;
-    if (j) {
-      j.endedAt = Date.now();
-      await persist();
-      // Ketayotgan sinxronlashni kutamiz, keyin qolgan nuqtalar yuboriladi va
-      // sessiya yopiladi. Tarmoq bo'lmasa — fonda qayta urinamiz.
-      await flush();
-      if (!(await settleDraft())) scheduleSettle();
-    }
-    setStatus('finished');
-  }, [flush, stopTimers, persist, settleDraft, scheduleSettle]);
-
   const discard = useCallback(async () => {
     if (watcher.current) {
       watcher.current.remove();
@@ -373,6 +356,29 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
     setLastAccuracy(null);
     setHasUnsynced(false);
   }, [stopTimers, stopSettleTimer, syncAndFinish, storageKey]);
+
+  const stop = useCallback(async () => {
+    if (watcher.current) {
+      watcher.current.remove();
+      watcher.current = null;
+    }
+    stopTimers();
+    const j = journal.current;
+    if (!j || j.points.length === 0) {
+      // GPS nuqta bermadi: ko'rib chiqadigan narsa yo'q. Qoralama qolsa, keyingi
+      // chizish "avvalgisi tugallanmagan" deb bloklanardi va uni yopadigan tugma yo'q.
+      await discard();
+      return { empty: true };
+    }
+    j.endedAt = Date.now();
+    await persist();
+    // Ketayotgan sinxronlashni kutamiz, keyin qolgan nuqtalar yuboriladi va
+    // sessiya yopiladi. Tarmoq bo'lmasa — fonda qayta urinamiz.
+    await flush();
+    if (!(await settleDraft())) scheduleSettle();
+    setStatus('finished');
+    return { empty: false };
+  }, [flush, stopTimers, persist, settleDraft, scheduleSettle, discard]);
 
   const toLineString = useCallback((): LngLat[] => {
     const j = journal.current;

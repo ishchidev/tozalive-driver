@@ -20,20 +20,22 @@ import {
 } from '@/api/applications';
 import { AppBar, DButton, DCard, DField, Eyebrow, SumRow } from '@/components/drv';
 import { drv } from '@/theme/tokens';
-import { t } from '@/lib/i18n';
+import { serverText, t } from '@/lib/i18n';
 import { formatUzPhone, phoneDigits, prettyUzPhone } from '@/lib/phone';
 import { fmtPlate } from '@/lib/format';
 import { isPlateComplete, isTechPassportComplete, maskPlate, maskTechPassport } from '@/lib/masks';
+import { useAppearance } from '@/lib/appearance';
 
 const VEHICLE_TYPES: { key: ApplicationVehicleType; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'musorovoz', label: t.vt_musorovoz, icon: 'bus-outline' },
-  { key: 'multilift', label: t.vt_multilift, icon: 'construct-outline' },
-  { key: 'boshqa', label: t.vt_boshqa, icon: 'car-outline' },
+  { key: 'musorovoz', get label() { return t.vt_musorovoz; }, icon: 'bus-outline' },
+  { key: 'multilift', get label() { return t.vt_multilift; }, icon: 'construct-outline' },
+  { key: 'boshqa', get label() { return t.vt_boshqa; }, icon: 'car-outline' },
 ];
 
 type FieldKey = 'name' | 'plate' | 'tech' | 'phone' | 'pass' | 'pass2';
 
 export default function Register() {
+  const { scheme } = useAppearance();
   const { user, ready } = useAuth();
   const insets = useSafeAreaInsets();
   const [fullName, setFullName] = useState('');
@@ -63,7 +65,7 @@ export default function Register() {
     onError: (err) => {
       const msg = isAxiosError(err) ? (err.response?.data as { message?: unknown } | undefined)?.message : undefined;
       // 409 (ariza/akkaunt mavjud) va 400 (validatsiya) — server matni aniq.
-      setError(typeof msg === 'string' ? msg : t.regFailed);
+      setError(typeof msg === 'string' ? serverText(msg) : t.regFailed);
     },
   });
 
@@ -101,13 +103,13 @@ export default function Register() {
   if (submit.isSuccess) {
     return (
       <View className="flex-1 bg-dbg">
-        <StatusBar style="dark" />
-        <ScrollView contentContainerStyle={{ padding: 16, paddingTop: insets.top + 40 }}>
+        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+        <ScrollView contentContainerStyle={{ padding: 16, paddingTop: insets.top + 40, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
           <View className="items-center">
             <View className="h-[88px] w-[88px] items-center justify-center rounded-full bg-accentSoft">
-              <Ionicons name="checkmark" size={46} color={drv.brand} />
+              <Ionicons name="checkmark" size={46} color={drv.brandInk} />
             </View>
-            <Text className="mt-5 font-m800 text-[24px] text-[#0E1A13]" style={{ letterSpacing: -0.4 }}>
+            <Text className="mt-5 font-m800 text-[24px] text-dink" style={{ letterSpacing: -0.4 }}>
               {t.regSentTitle}
             </Text>
             <Text className="mt-2 px-4 text-center font-m600 text-[15px] leading-[23px] text-ink2">
@@ -121,11 +123,11 @@ export default function Register() {
             <SumRow k={t.phoneLabel} v={prettyUzPhone(`+998${phone}`) ?? ''} last />
           </DCard>
 
-          <View className="mt-3 flex-row items-center rounded-dlg border border-[#CFDCF8] bg-infoSoft p-4">
+          <View className="mt-3 flex-row items-center rounded-dlg border border-infoLine bg-infoSoft p-4">
             <Ionicons name="time-outline" size={22} color={drv.info} />
             <View className="ml-3 flex-1">
-              <Text className="font-m800 text-[16px] text-[#1F52C0]">{t.regSentWaiting}</Text>
-              <Text className="mt-0.5 font-m600 text-[14px] text-[#3B62C0]">{t.regSentHint}</Text>
+              <Text className="font-m800 text-[16px] text-infoInk">{t.regSentWaiting}</Text>
+              <Text className="mt-0.5 font-m600 text-[14px] text-infoInk">{t.regSentHint}</Text>
             </View>
           </View>
 
@@ -144,10 +146,10 @@ export default function Register() {
       behavior="padding"
     >
       <StatusBar style="light" />
-      <AppBar title={t.registerTitle} sub={t.registerSub} onBack={() => router.back()} />
+      <AppBar maxWidth={640} title={t.registerTitle} sub={t.registerSub} onBack={() => router.back()} />
 
       <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 24, width: '100%', maxWidth: 640, alignSelf: 'center' }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -182,11 +184,11 @@ export default function Register() {
                     setVehicleType(vt.key);
                   }}
                   className={`min-h-[76px] flex-1 items-center justify-center rounded-dmd border-[1.5px] px-1.5 py-2 active:opacity-80 ${
-                    sel ? 'border-brand bg-accentSoft' : 'border-dline bg-white'
+                    sel ? 'border-brandInk bg-accentSoft' : 'border-dline bg-surface'
                   }`}
                 >
-                  <Ionicons name={vt.icon} size={24} color={drv.brand} />
-                  <Text className="mt-1 font-m600 text-[15px] text-[#0E1A13]" numberOfLines={1}>
+                  <Ionicons name={vt.icon} size={24} color={drv.brandInk} />
+                  <Text className="mt-1 font-m600 text-[15px] text-dink" numberOfLines={1}>
                     {vt.label}
                   </Text>
                 </Pressable>
@@ -301,16 +303,18 @@ export default function Register() {
 
       {/* Pastki amal paneli — bosh barmoq zonasi */}
       <View
-        className="border-t border-dline bg-white px-4 pt-3"
+        className="border-t border-dline bg-surface px-4 pt-3"
         style={{ paddingBottom: insets.bottom + 14 }}
       >
         {error ? (
           <View accessibilityRole="alert" className="mb-3 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-3">
             <Ionicons name="alert-circle" size={17} color={drv.danger} />
-            <Text className="ml-2 flex-1 font-m600 text-[15px] text-[#B02A2A]">{error}</Text>
+            <Text className="ml-2 flex-1 font-m600 text-[15px] text-dangerInk">{error}</Text>
           </View>
         ) : null}
-        <DButton label={t.registerSubmit} size="xl" loading={submit.isPending} onPress={onSubmit} />
+        <View className="w-full self-center" style={{ maxWidth: 608 }}>
+          <DButton label={t.registerSubmit} size="xl" loading={submit.isPending} onPress={onSubmit} />
+        </View>
       </View>
     </KeyboardAvoidingView>
   );

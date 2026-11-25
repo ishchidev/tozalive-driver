@@ -1,7 +1,9 @@
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { t } from '@/lib/i18n';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
+import { useAppearance } from '@/lib/appearance';
 
 /**
  * Matn kiritiladigan oyna (yangi mahalla, ko'cha nomi). Karta ekran TEPASIDA
@@ -19,6 +21,7 @@ export function KeyboardSafeModal({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  useAppearance();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const keyboard = useKeyboardHeight();
@@ -31,7 +34,7 @@ export function KeyboardSafeModal({
         {/* Fon — alohida qatlam (tugma ichida tugma bo'lmasin): bosilsa yopiladi. */}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Yopish"
+          accessibilityLabel={t.close}
           style={StyleSheet.absoluteFill}
           onPress={onClose}
         />

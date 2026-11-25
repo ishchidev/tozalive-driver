@@ -25,6 +25,8 @@ import { ModuleGate } from '@/lib/module-gate';
 import { useAuth } from '@/lib/auth';
 import { colors } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
+import { useAppearance } from '@/lib/appearance';
+import { useLayout } from '@/components/layout';
 
 function StatCard({
   icon,
@@ -35,6 +37,7 @@ function StatCard({
   value: string;
   label: string;
 }) {
+  useAppearance();
   return (
     <Card className="flex-1 flex-row items-center">
       <View className="mr-2.5 h-10 w-10 items-center justify-center rounded-2xl bg-primarySoft">
@@ -42,7 +45,7 @@ function StatCard({
       </View>
       <View className="flex-1">
         <Text className="text-[24px] font-black leading-7 text-ink">{value}</Text>
-        <Text className="text-[11px] font-semibold uppercase tracking-wide text-muted" numberOfLines={1}>
+        <Text className="text-[11px] font-semibold uppercase tracking-wide text-muted" numberOfLines={2}>
           {label}
         </Text>
       </View>
@@ -76,6 +79,7 @@ function TumanChip({
 }
 
 function MahallaRow({ item, onPress }: { item: Mahalla; onPress: () => void }) {
+  useAppearance();
   const has = item.streetCount > 0;
   return (
     <Pressable
@@ -114,6 +118,8 @@ function MahallaRow({ item, onPress }: { item: Mahalla; onPress: () => void }) {
 }
 
 function MapperHomeScreen() {
+  useAppearance();
+  const { width } = useLayout();
   const insets = useSafeAreaInsets();
   const { user, signOut } = useAuth();
   const canRecord = !!user?.canRecord; // mapping:edit — yangi mahalla qo'shish
@@ -219,7 +225,7 @@ function MapperHomeScreen() {
 
   return (
     <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top + 12 }}>
-      <View className="px-5">
+      <View className="w-full self-center px-5" style={{ maxWidth: 760 }}>
         <View className="flex-row items-center">
           {/* Faqat xaritalovchi roli bo'lsa orqada ekran yo'q — "orqaga" o'rnida
               tizimdan chiqish turadi (boshqa joyda chiqish tugmasi yo'q). */}
@@ -250,16 +256,27 @@ function MapperHomeScreen() {
             >
               {t.appName}
             </Text>
-            <Text className="text-[24px] font-black tracking-tight text-ink">{t.mapping}</Text>
+            <Text className="text-[24px] font-black tracking-tight text-ink" numberOfLines={1} adjustsFontSizeToFit>{t.mapping}</Text>
           </View>
+          <Pressable
+            onPress={() => router.push('/settings')}
+            accessibilityRole="button"
+            accessibilityLabel={t.settingsTitle}
+            className="mr-2 h-12 w-12 items-center justify-center rounded-pill border border-line bg-card active:opacity-60"
+          >
+            <Ionicons name="settings-outline" size={22} color={colors.ink} />
+          </Pressable>
           {/* Mahalla qo'shish = yozish (mapping:edit). Faqat-ko'rish yashiradi. */}
           {canRecord ? (
             <Pressable
               onPress={openAdd}
-              className="h-11 flex-row items-center rounded-pill bg-primary px-4 active:opacity-90"
+              accessibilityRole="button"
+              accessibilityLabel={t.addMahalla}
+              className={`h-12 flex-row items-center justify-center rounded-pill bg-primary active:opacity-90 ${width >= 420 ? 'px-4' : 'w-12'}`}
             >
-              <Ionicons name="add" size={18} color={colors.white} />
-              <Text className="ml-1 text-[13px] font-extrabold text-white">{t.addMahalla}</Text>
+              <Ionicons name="add" size={width >= 420 ? 18 : 24} color={colors.white} />
+              {/* Tor ekranda sarlavha siqilib qolmasin — faqat belgi. */}
+              {width >= 420 ? <Text className="ml-1 text-[13px] font-extrabold text-white">{t.addMahalla}</Text> : null}
             </Pressable>
           ) : (
             <View className="h-11 flex-row items-center rounded-pill border border-line bg-card px-3">
@@ -333,7 +350,7 @@ function MapperHomeScreen() {
         <FlatList
           data={filtered}
           keyExtractor={(m) => m.id}
-          contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 24 }}
+          contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 24, width: '100%', maxWidth: 760, alignSelf: 'center' }}
           refreshing={pull.refreshing}
           onRefresh={pull.onRefresh}
           ListHeaderComponent={
@@ -429,7 +446,7 @@ function MapperHomeScreen() {
               {locating ? (
                 <ActivityIndicator color={colors.primary} />
               ) : (
-                <Toggle value={useLoc} on={colors.primary} off="#C3CEC8" />
+                <Toggle value={useLoc} on={colors.primary} off={colors.muted} />
               )}
             </Pressable>
 

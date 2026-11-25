@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
@@ -7,7 +7,10 @@ import { useQuery } from '@tanstack/react-query';
 import { driverKeys, fetchMahallaMap } from '@/api/driver';
 import type { LatLng } from '@/api/mapping';
 import { MapCanvas } from '@/components/MapCanvas';
-import { AppBar, BottomPanel, Chip, DButton, Metric, PillButton, StateView } from '@/components/drv';
+import { RoadMetrics } from '@/components/road';
+import { useRoadRoute } from '@/lib/use-road-route';
+import { ringsCenter, toPt, useStablePt, type Pt } from '@/lib/geo';
+import { AppBar, BottomPanel, Chip, DButton, MapAndPanel, Metric, PillButton, StateView } from '@/components/drv';
 import { useAuth } from '@/lib/auth';
 import { useShift } from '@/lib/use-shift';
 import { openSessionScreen, useActiveSession } from '@/lib/use-session';
@@ -15,11 +18,13 @@ import { useMyLocation } from '@/lib/use-my-location';
 import { fmtKm } from '@/lib/format';
 import { DEFAULT_CENTER, drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
+import { useAppearance } from '@/lib/appearance';
 
 /** DRV-03 — topshiriq tafsilotlari: mahalla chegarasi + xizmat ko'chalari +
  *  mashina, pastda metrikalar va "HUDUDGA BORISH". Haftalik marshrutdan
  *  (boshqa kun) ochilsa — faqat ko'rish + tashqi navigatsiya. */
 export default function AssignmentDetails() {
+  useAppearance();
   const focused = useIsFocused();
   const params = useLocalSearchParams<{ id: string; plate?: string; name?: string; sid?: string }>();
   const mahallaId = String(params.id);
@@ -54,13 +59,13 @@ export default function AssignmentDetails() {
   const streetCount = stop?.streetCount ?? streets.length;
   const name = data?.mahalla.nomi ?? stop?.mahallaName ?? fallbackName;
 
-  const openDirections = () => {
-    const c = data?.mahalla.center;
-    const dest = c
-      ? `${c.latitude},${c.longitude}`
-      : encodeURIComponent([name, data?.mahalla.tuman, 'Surxondaryo'].filter(Boolean).join(', '));
-    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=driving`).catch(() => {});
-  };
+  // Yo'l shu xaritaning o'zida chiziladi (tashqi ilova ochilmaydi).
+  const [showRoad, setShowRoad] = useState(false);
+  const ringC = ringsCenter(data?.mahalla.boundary ?? []);
+  const dest = useStablePt(data?.mahalla.center?.latitude ?? ringC?.lat, data?.mahalla.center?.longitude ?? ringC?.lng);
+  const origin = useMemo<Pt | null>(() => (me ? toPt(me) : vehicle ? toPt(vehicle) : null), [me, vehicle]);
+  const road = useRoadRoute(origin, dest, showRoad && focused);
+  const straight = useMemo(() => (showRoad && origin && dest ? [origin, dest] : null), [showRoad, origin, dest]);
 
   const chip = sessionHere
     ? { label: t.statusActive, tone: 'amber' as const }
@@ -73,12 +78,13 @@ export default function AssignmentDetails() {
   return (
     <View className="flex-1 bg-dbg">
       <StatusBar style="light" />
-      <AppBar title={name} sub={t.assignSub} onBack={() => router.back()} />
+      <AppBar maxWidth={4000} title={name} sub={t.assignSub} onBack={() => router.back()} />
 
-      <View className="flex-1" style={{ backgroundColor: '#E7EEE7' }}>
+      <MapAndPanel>
+      <View className="flex-1" style={{ backgroundColor: drv.track }}>
         {isLoading ? (
           <View className="flex-1 items-center justify-center">
-            <ActivityIndicator color={drv.brand} size="large" />
+            <ActivityIndicator color={drv.brandInk} size="large" />
           </View>
         ) : isError && !data ? (
           <View className="flex-1 justify-center bg-dbg px-4 pb-6">
@@ -94,14 +100,19 @@ export default function AssignmentDetails() {
               vehicle={vehicle}
               vehicleTone="brand"
               me={me}
-              fitKey={`${mahallaId}:${recenter}`}
+              route={straight}
+              road={road.map}
+              onRoutes={road.onRoutes}
+              onRouteSelect={road.onSelect}
+              fitKey={`${mahallaId}:${recenter}:${showRoad ? (road.exact ? 2 : 1) : 0}`}
             />
             <PillButton
               icon="locate"
               label={t.recenterShort}
               hint={t.recenter}
               onPress={() => setRecenter((n) => n + 1)}
-              style={{ position: 'absolute', right: 14, bottom: 36 }}
+              // Chapda: o'ngda Google'ning +/- tugmalari, pastda logotipi turadi.
+              style={{ position: 'absolute', left: 14, bottom: 60 }}
             />
           </>
         )}
@@ -114,6 +125,13 @@ export default function AssignmentDetails() {
           </Text>
           {chip ? <Chip label={chip.label} tone={chip.tone} /> : null}
         </View>
+
+        {showRoad ? (
+          <View className="mt-3">
+            <RoadMetrics road={road} />
+            {!origin ? <Text className="mt-2 text-center font-m600 text-[14px] text-ink2">{t.gettingLocation}</Text> : null}
+          </View>
+        ) : null}
 
         {/* 0 ko'cha / 0 km — mahalla hali xaritalanmagan: nollar o'rniga izoh
             (bosh sahifadagi topshiriq kartasi bilan bir xil). */}
@@ -147,9 +165,19 @@ export default function AssignmentDetails() {
               onPress={() => router.push({ pathname: '/driver/navigate', params: { sid: stop.mahallaServiceId } })}
             />
           ) : null}
-          <DButton label={t.directionsCta} variant="ghost" size="md" icon="navigate-outline" haptic={false} onPress={openDirections} />
+          {dest ? (
+            <DButton
+              label={showRoad ? t.hideRoute : t.showRoute}
+              variant="ghost"
+              size="md"
+              icon={showRoad ? 'close' : 'navigate-outline'}
+              haptic={false}
+              onPress={() => setShowRoad((v) => !v)}
+            />
+          ) : null}
         </View>
       </BottomPanel>
+      </MapAndPanel>
     </View>
   );
 }

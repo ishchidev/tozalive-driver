@@ -1,5 +1,5 @@
-// Telefonni GPS treker qilib ishlatish: ish sessiyasi davomida, ekran o'chiq va
-// ilova fonda bo'lsa ham.
+// Telefonni GPS treker qilib ishlatish: ish kuni (yoki smenasiz ish sessiyasi)
+// davomida, ekran o'chiq va ilova fonda bo'lsa ham.
 //
 // Android: joylashuv "foreground service" (doimiy bildirishnoma) — "har doim"
 // ruxsati kerak emas, "ilovadan foydalanganda" yetarli; haydovchi nega yozilayotganini
@@ -13,26 +13,34 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 import { httpStatus, sendTrackPoints } from '@/api/session';
+import { sendShiftPoints } from '@/api/shift';
 import { t } from '@/lib/i18n';
 import { drv } from '@/theme/tokens';
 import { TrackStore, type SendFailure, type TrackAck, type TrackFix } from './track-store';
+import { setWorkdayClosedHandler, shiftIdOf, workday } from './workday';
 
 const TASK = 'tozalive-driver-track';
 const SESSION_KEY = 'driver_track_session_v1';
 /** Yuborishlar orasidagi eng kam vaqt (batareya va trafik). */
 const FLUSH_EVERY_MS = 20_000;
+/** Fon kuzatuvi shundan uzoq jim qolgan bo'lsa — telefon ilovani "uxlatgan" (batareya tejash). */
+const SLEEP_GAP_MS = 10 * 60_000;
+const SLEPT_KEY = 'driver_track_slept_v1';
 
 export type TrackMode = 'off' | 'background' | 'foreground';
 export interface TrackSnapshot {
-  sessionId: string | null;
+  /** Nuqtalar egasi: `shift:<id>` yoki smenasiz sessiya id'si. */
+  owner: string | null;
   mode: TrackMode;
   lastFixAt: number | null;
   ack: TrackAck | null;
   /** Server bu hisobning nuqtalarini qabul qilmaydi (sessiyani boshqa odam boshlagan). */
   rejected: boolean;
+  /** Telefon fonda yozishni necha daqiqaga to'xtatib qo'ygan (0 — to'xtatmagan). */
+  sleptMin: number;
 }
 
-let snapshot: TrackSnapshot = { sessionId: null, mode: 'off', lastFixAt: null, ack: null, rejected: false };
+let snapshot: TrackSnapshot = { owner: null, mode: 'off', lastFixAt: null, ack: null, rejected: false, sleptMin: 0 };
 const listeners = new Set<() => void>();
 function patch(next: Partial<TrackSnapshot>) {
   snapshot = { ...snapshot, ...next };
@@ -46,8 +54,14 @@ export function subscribeTrack(fn: () => void): () => void {
   };
 }
 
-function failure(error: unknown): SendFailure {
+function failure(error: unknown, owner: string): SendFailure {
   const status = httpStatus(error);
+  const shiftId = shiftIdOf(owner);
+  // Internetsiz boshlangan ish kuni hali serverga yetmagan — nuqtalar kutadi.
+  if (status === 404 && shiftId && isUnsynced(shiftId)) {
+    void workday.sync();
+    return 'retry';
+  }
   // Tarmoq yo'q / kirish muddati / server band — nuqtalar saqlanadi.
   if (!status || status === 401 || status === 408 || status === 429 || status >= 500) return 'retry';
   // 403 boshqa hisobniki, 404 o'chirilgan, 409 yopilgan — sessiya bo'yicha to'xtaymiz.
@@ -55,18 +69,31 @@ function failure(error: unknown): SendFailure {
   return 'drop';
 }
 
+const isUnsynced = (id: string) =>
+  [workday.state.current, ...workday.state.ended].some((s) => s?.id === id && !s.synced);
+
 export const trackStore = new TrackStore({
   get: (k) => AsyncStorage.getItem(k),
   set: (k, v) => AsyncStorage.setItem(k, v),
   remove: (k) => AsyncStorage.removeItem(k),
-  send: sendTrackPoints,
-  failure,
-  onAck: (sessionId, ack) => {
-    if (snapshot.sessionId === sessionId) patch({ ack });
+  send: (owner, points) => {
+    const shiftId = shiftIdOf(owner);
+    return shiftId ? sendShiftPoints(shiftId, points) : sendTrackPoints(owner, points);
   },
-  onRejected: (sessionId) => {
-    if (snapshot.sessionId === sessionId) patch({ rejected: true, ack: null });
-    void stopTracking(sessionId);
+  failure,
+  onAck: (owner, ack) => {
+    const shiftId = shiftIdOf(owner);
+    if (shiftId && ack.shiftClosed) {
+      // `driver` — shu haydovchi boshqa telefonida tugatgan: ogohlantirish shart emas.
+      void workday.closedByServer(shiftId, ack.shiftClosed === 'driver' ? null : ack.shiftClosed);
+    }
+    if (snapshot.owner === owner) patch({ ack });
+  },
+  onRejected: (owner) => {
+    const shiftId = shiftIdOf(owner);
+    if (shiftId) void workday.closedByServer(shiftId, 'handover');
+    if (snapshot.owner === owner) patch({ rejected: true, ack: null });
+    void stopTracking(owner);
   },
 });
 
@@ -89,13 +116,40 @@ const toFix = (l: Location.LocationObject): TrackFix => ({
 });
 
 async function record(locations: Location.LocationObject[]) {
-  // Ekransiz uyg'onganda xotira bo'sh — qaysi sessiya ekanini diskdan o'qiymiz.
-  const sessionId = snapshot.sessionId ?? (await AsyncStorage.getItem(SESSION_KEY).catch(() => null));
-  if (!sessionId || !locations.length) return;
-  await trackStore.add(sessionId, locations.map(toFix).sort((a, b) => a.t - b.t));
+  // Ekransiz uyg'onganda xotira bo'sh — kimning izi ekanini diskdan o'qiymiz.
+  const owner = snapshot.owner ?? (await AsyncStorage.getItem(SESSION_KEY).catch(() => null));
+  if (!owner || !locations.length) return;
+  // 16 soatlik ish kuni o'tdi: kuzatuv shu yerda to'xtaydi (ilova yopiq bo'lsa ham).
+  if (shiftIdOf(owner) && (await workday.expire())) return;
+  const fixes = locations.map(toFix).sort((a, b) => a.t - b.t);
+  const prev = await trackStore.lastAt(owner);
+  await trackStore.add(owner, fixes);
   patch({ lastFixAt: Date.now() });
+  // Ilova kamida har daqiqada yozadi; uzoq tanaffus — telefon fonda to'xtatgan.
+  const gap = prev != null ? fixes[0].t - prev : 0;
+  if (gap >= SLEEP_GAP_MS && snapshot.mode !== 'foreground') {
+    const min = Math.round(gap / 60_000);
+    patch({ sleptMin: min });
+    AsyncStorage.setItem(SLEPT_KEY, String(min)).catch(() => {});
+  }
   flushSoon();
 }
+
+/** Haydovchi batareya sozlamasini ochdi (yoki ogohlantirishni yopdi). */
+export function clearSlept() {
+  patch({ sleptMin: 0 });
+  AsyncStorage.removeItem(SLEPT_KEY).catch(() => {});
+}
+void AsyncStorage.getItem(SLEPT_KEY)
+  .then((v) => {
+    const min = Number(v);
+    if (min > 0) patch({ sleptMin: min });
+  })
+  .catch(() => {});
+
+setWorkdayClosedHandler((id) => {
+  void stopTracking(`shift:${id}`);
+});
 
 /** Expo Go va web'da fon vazifasi yo'q. */
 const canBackground = Platform.OS !== 'web';
@@ -114,17 +168,19 @@ let watcher: Location.LocationSubscription | null = null;
 let starting: Promise<void> | null = null;
 
 /** Kuzatuvni boshlaydi (idempotent). Ruxsat/GPS tekshiruvi chaqiruvchida. */
-export function startTracking(sessionId: string): Promise<void> {
-  starting ??= doStart(sessionId).finally(() => {
+export async function startTracking(owner: string): Promise<void> {
+  // Boshqa egaga o'tish (sessiya → ish kuni) oldingisi tugagach boshlanadi.
+  while (starting) await starting.catch(() => {});
+  starting = doStart(owner).finally(() => {
     starting = null;
   });
   return starting;
 }
 
-async function doStart(sessionId: string): Promise<void> {
-  if (snapshot.sessionId === sessionId && snapshot.mode !== 'off') return;
-  if (snapshot.sessionId !== sessionId) patch({ sessionId, ack: null, rejected: false, lastFixAt: null });
-  await AsyncStorage.setItem(SESSION_KEY, sessionId).catch(() => {});
+async function doStart(owner: string): Promise<void> {
+  if (snapshot.owner === owner && snapshot.mode !== 'off') return;
+  if (snapshot.owner !== owner) patch({ owner, ack: null, rejected: false, lastFixAt: null });
+  await AsyncStorage.setItem(SESSION_KEY, owner).catch(() => {});
 
   if (canBackground) {
     try {
@@ -159,9 +215,9 @@ async function doStart(sessionId: string): Promise<void> {
   patch({ mode: 'foreground' });
 }
 
-/** Kuzatuvni to'xtatadi va qolgan nuqtalarni yuboradi. `sessionId` berilsa — faqat o'sha bo'lsa. */
-export async function stopTracking(sessionId?: string): Promise<void> {
-  if (sessionId && snapshot.sessionId && snapshot.sessionId !== sessionId) return;
+/** Kuzatuvni to'xtatadi va qolgan nuqtalarni yuboradi. `owner` berilsa — faqat o'sha bo'lsa. */
+export async function stopTracking(owner?: string): Promise<void> {
+  if (owner && snapshot.owner && snapshot.owner !== owner) return;
   watcher?.remove();
   watcher = null;
   await AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
@@ -172,7 +228,7 @@ export async function stopTracking(sessionId?: string): Promise<void> {
       // Vazifa ro'yxatda yo'q — to'xtatadigan narsa yo'q.
     }
   }
-  patch({ mode: 'off', sessionId: null, lastFixAt: null });
+  patch({ mode: 'off', owner: null, lastFixAt: null });
   flushSoon(true);
 }
 

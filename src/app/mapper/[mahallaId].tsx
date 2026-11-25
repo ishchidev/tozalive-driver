@@ -20,13 +20,13 @@ import {
 import { MapCanvas } from '@/components/MapCanvas';
 import { RecordingFrame, RecordingPulse } from '@/components/recording-hud';
 import { KeyboardSafeModal } from '@/components/keyboard-safe-modal';
-import { Button, Pill, StatBlock } from '@/components/ui';
+import { Button, StatBlock } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { ModuleGate } from '@/lib/module-gate';
 import { useRecorder } from '@/lib/recording/recording-store';
 import { fmtAccuracy, fmtDistance, fmtDuration } from '@/lib/format';
 import { colors, DEFAULT_CENTER } from '@/theme/tokens';
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
 import {
   canEditStreet,
@@ -38,6 +38,9 @@ import {
   reversePath,
   type EditHistory,
 } from '@/lib/street-edit';
+import { smoothStreet } from '@/lib/street-smooth';
+import { useAppearance } from '@/lib/appearance';
+import { useLayout } from '@/components/layout';
 
 type Phase = 'idle' | 'detail' | 'recording' | 'review' | 'edit';
 
@@ -82,16 +85,16 @@ function confirmAction(title: string, message: string, ok: string, onOk: () => v
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  draft: t.st_draft,
-  submitted: t.st_submitted,
-  approved: t.st_approved,
-  rejected: t.st_rejected,
+  get draft() { return t.st_draft; },
+  get submitted() { return t.st_submitted; },
+  get approved() { return t.st_approved; },
+  get rejected() { return t.st_rejected; },
 };
 const STATUS_COLOR: Record<string, string> = {
   draft: '#9AA7A0',
-  submitted: colors.amber,
-  approved: colors.primary,
-  rejected: colors.record,
+  get submitted() { return colors.amber; },
+  get approved() { return colors.primary; },
+  get rejected() { return colors.record; },
 };
 
 /** Split metres into a big value + small unit for the recording hero readout. */
@@ -111,6 +114,8 @@ const toLatLngs = (path: LngLat[]): LatLng[] => path.map(([lng, lat]) => ({ lati
 const EMPTY: LatLng[] = [];
 
 function MappingScreen() {
+  useAppearance();
+  const { width } = useLayout();
   const { mahallaId } = useLocalSearchParams<{ mahallaId: string }>();
   const insets = useSafeAreaInsets();
   // Klaviatura ochilsa pastki panel uning ustiga ko'tariladi (ko'cha nomi ko'rinsin).
@@ -121,6 +126,14 @@ function MappingScreen() {
   // mapping:edit — chizish / tahrirlash / o'chirish. Faqat-ko'rish (mapping:view)
   // chizuvchi xaritani va ko'chalarni KO'RADI, lekin yoza olmaydi.
   const canRecord = !!user?.canRecord;
+
+  // GPS titrog'i olingan yozuv: xaritada ko'ringan chiziqning aynan o'zi saqlanadi.
+  const recPath = useMemo(
+    () => smoothStreet(rec.coordinates.map((c): LngLat => [c.longitude, c.latitude])),
+    [rec.coordinates],
+  );
+  /** Pastki panel balandligi — xarita uning ustidagi bo'sh joyga moslanadi. */
+  const [sheetH, setSheetH] = useState(0);
 
   const recPhase: 'idle' | 'recording' | 'review' = rec.mahallaId !== mahallaId ? 'idle' :
     rec.status === 'recording' ? 'recording' :
@@ -250,7 +263,7 @@ function MappingScreen() {
         mahallaId: mahallaId!,
         sessionId: rec.sessionId ?? undefined,
         name: streetName.trim() || suggestedName,
-        coordinates: reviewPath ?? rec.toLineString(),
+        coordinates: reviewPath ?? recPath,
         status,
       }),
     onSuccess: async () => {
@@ -296,7 +309,7 @@ function MappingScreen() {
   });
 
   const confirmDelete = (s: ServiceStreet) => {
-    confirmAction(t.deleteStreetTitle, `"${s.name}" ${t.deleteStreetMsg}`, t.delete, () => {
+    confirmAction(t.deleteStreetTitle, tf('deleteStreetAsk', { name: s.name }), t.delete, () => {
       haptic.tap();
       deleteMutation.mutate(s.id);
     }, true);
@@ -331,14 +344,22 @@ function MappingScreen() {
   };
 
   const finishRecording = async () => {
+    const { empty } = await rec.stop();
+    if (empty) {
+      setStartError(t.noGpsPoints);
+      return;
+    }
     haptic.success();
-    await rec.stop();
   };
 
-  const redraw = async () => {
-    await rec.discard();
-    setReviewPath(null);
-    openNewStreet();
+  // Yozilgan chiziq o'chadi va uni qaytarib bo'lmaydi — avval so'raymiz.
+  const redraw = () => {
+    confirmAction(t.redrawTitle, t.redrawMsg, t.redrawOk, () => {
+      void rec.discard().then(() => {
+        setReviewPath(null);
+        openNewStreet();
+      });
+    }, true);
   };
 
   // ── Tahrirlovchini ochish ─────────────────────────────────────────────────
@@ -350,7 +371,7 @@ function MappingScreen() {
   };
 
   const editReviewLine = () => {
-    setHistory(historyStart(reviewPath ?? rec.toLineString()));
+    setHistory(historyStart(reviewPath ?? recPath));
     setAppendMode(false);
     setActionError(null);
     setEditor({ kind: 'review' });
@@ -408,10 +429,10 @@ function MappingScreen() {
     [streets, editingStreetId],
   );
   const mapLive = useMemo(() => {
-    if (phase === 'recording') return rec.coordinates;
-    if (phase === 'review') return reviewPath ? toLatLngs(reviewPath) : rec.coordinates;
+    if (phase === 'recording') return toLatLngs(recPath);
+    if (phase === 'review') return toLatLngs(reviewPath ?? recPath);
     return EMPTY;
-  }, [phase, rec.coordinates, reviewPath]);
+  }, [phase, recPath, reviewPath]);
   const mapEdit = useMemo(
     () => (editing ? { path: history.path, append: appendMode } : null),
     [editing, history.path, appendMode],
@@ -419,9 +440,20 @@ function MappingScreen() {
   // Ko'cha tanlanganda / tahrirlovchi ochilganda xarita o'sha chiziqqa yaqinlashadi.
   const fitKey = editing
     ? `edit:${editor?.kind}:${editingStreetId ?? ''}`
-    : selected ? `sel:${selected.id}` : 'all';
+    : selected ? `sel:${selected.id}`
+      : phase === 'review' ? `review:${rec.sessionId ?? ''}`
+        // Chegara, ko'chalar va panel tayyor bo'lgach (har biri alohida keladi) qayta moslanadi.
+        : `all:${mahalla?.boundary?.length ?? 0}:${streets ? 1 : 0}:${sheetH}`;
+  // Yuqori qator 44 px; yozish va ko'rib chiqishda ostida GPS belgisi ham bor.
+  const padTop = insets.top + (phase === 'recording' || phase === 'review' ? 108 : 68);
+  const fitPadding = useMemo(
+    () => ({ top: padTop, right: 24, bottom: (editing ? 236 : sheetH || 320) + 20, left: 24 }),
+    // Tahrirda panel balandligi xato matni bilan o'zgaradi — xarita qimirlamasin.
+    [padTop, sheetH, editing],
+  );
   const focus = useMemo(() => {
     if (editing) return history.path.length >= 2 ? history.path : null;
+    if (phase === 'review') return reviewPath ?? recPath;
     return selected?.coordinates ?? null;
     // Faqat fitKey o'zgarganda ishlatiladi — har nuqta o'zgarishida qayta moslanmaydi.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -457,7 +489,8 @@ function MappingScreen() {
           focus={focus}
           lineScale={LINE_SCALES[lines.street]}
           boundaryScale={LINE_SCALES[lines.boundary]}
-          fitPadding={{ top: insets.top + 120, right: 40, bottom: 360, left: 40 }}
+          fitPadding={fitPadding}
+          spotlight
         />
       </View>
 
@@ -467,31 +500,43 @@ function MappingScreen() {
 
       {/* TOP overlay: identity + status */}
       <View style={{ paddingTop: insets.top + 8 }} className="px-4" pointerEvents="box-none">
-        <View className="flex-row items-start justify-between" pointerEvents="box-none">
-          <View
-            className="max-w-[74%] rounded-card bg-card/95 px-4 py-3"
-            style={{ shadowColor: '#0A1F14', shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 4 }}
-          >
-            <View className="flex-row items-center">
-              <View className="mr-2 h-7 w-7 items-center justify-center rounded-xl bg-primarySoft">
-                <Ionicons name="location" size={15} color={colors.primary} />
+        {/* Bitta ixcham qator: xaritaga joy qolsin. Ko'cha soni pastki panelda bor. */}
+        <View className="flex-row items-center gap-2" pointerEvents="box-none">
+          <View className="flex-1 flex-row" pointerEvents="none">
+            <View
+              className="h-11 shrink flex-row items-center rounded-pill bg-card/95 pl-3 pr-4"
+              style={{ shadowColor: '#0A1F14', shadowOpacity: 0.12, shadowRadius: 8, elevation: 3 }}
+            >
+              <Ionicons name="location" size={17} color={colors.primary} />
+              <View className="ml-2 shrink">
+                <Text className="text-[15px] font-black leading-[18px] text-ink" numberOfLines={1}>
+                  {mahalla?.nomi ?? '...'}
+                </Text>
+                {mahalla?.tuman ? (
+                  <Text className="text-[11px] font-semibold leading-[14px] text-muted" numberOfLines={1}>
+                    {mahalla.tuman}
+                  </Text>
+                ) : null}
               </View>
-              <Text className="flex-1 text-[17px] font-black text-ink" numberOfLines={1}>
-                {mahalla?.nomi ?? '...'}
-              </Text>
-            </View>
-            {mahalla?.tuman ? (
-              <Text className="mt-1 text-[12px] font-medium text-muted" numberOfLines={1}>
-                {mahalla.tuman}
-              </Text>
-            ) : null}
-            <View className="mt-2 flex-row items-center gap-1.5">
-              <Pill label={t.badge} tone="primary" />
-              {mahalla && mahalla.streetCount > 0 ? (
-                <Pill label={`${mahalla.streetCount} ${t.streetsShort}`} tone="muted" />
-              ) : null}
             </View>
           </View>
+
+          {/* Chiziqlarni sozlash: bir bosish ochadi, yana bosish yopadi (ochiqligida yashil). */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={linesOpen ? t.lineSettingsClose : t.lineSettings}
+            accessibilityState={{ expanded: linesOpen }}
+            onPress={() => {
+              haptic.tap();
+              setLinesOpen((v) => !v);
+            }}
+            className={`h-11 w-11 items-center justify-center rounded-full active:opacity-70 ${
+              linesOpen ? 'bg-primary' : 'bg-card/95'
+            }`}
+            style={{ shadowColor: '#0A1F14', shadowOpacity: 0.12, shadowRadius: 8, elevation: 3 }}
+          >
+            <Ionicons name="options-outline" size={21} color={linesOpen ? colors.white : colors.ink} />
+          </Pressable>
 
           <Pressable
             accessibilityRole="button"
@@ -510,33 +555,7 @@ function MappingScreen() {
           </Pressable>
         </View>
 
-        {/* Chiziqlarni sozlash. Tugma DOIM shu joyda turadi: bir bosish ochadi,
-            yana bosish yopadi (ochiqligida "Yopish" deb yoziladi). Oyna uning
-            ostida chiqadi va xaritani to'liq yopmaydi. */}
-        <View className="mt-2 items-end" pointerEvents="box-none">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={linesOpen ? t.lineSettingsClose : t.lineSettings}
-            accessibilityState={{ expanded: linesOpen }}
-            onPress={() => {
-              haptic.tap();
-              setLinesOpen((v) => !v);
-            }}
-            className={`h-12 flex-row items-center rounded-pill px-4 active:opacity-80 ${
-              linesOpen ? 'bg-ink' : 'bg-card/95'
-            }`}
-            style={{ shadowColor: '#0A1F14', shadowOpacity: 0.14, shadowRadius: 8, elevation: 3 }}
-          >
-            <Ionicons
-              name={linesOpen ? 'close' : 'options-outline'}
-              size={20}
-              color={linesOpen ? colors.white : colors.ink}
-            />
-            <Text className={`ml-2 text-[15px] font-extrabold ${linesOpen ? 'text-white' : 'text-ink'}`}>
-              {linesOpen ? t.lineSettingsClose : t.lineSettingsOpen}
-            </Text>
-          </Pressable>
-
+        <View className="items-end" pointerEvents="box-none">
           {linesOpen ? (
             <View
               className="mt-2 w-[268px] rounded-card bg-card px-3.5 pb-2 pt-3"
@@ -548,14 +567,14 @@ function MappingScreen() {
               <LineStepper
                 label={t.lineStreet}
                 level={lines.street}
-                color={colors.primary}
+                color="#22E584"
                 base={5}
                 onChange={(street) => changeLines({ ...lines, street })}
               />
               <LineStepper
                 label={t.lineBoundary}
                 level={lines.boundary}
-                color="#12B8CC"
+                color="#22E0F5"
                 base={3}
                 onChange={(boundary) => changeLines({ ...lines, boundary })}
               />
@@ -576,7 +595,7 @@ function MappingScreen() {
         </View>
 
         {/* GPS quality + connectivity chips */}
-        {!editing ? (
+        {phase === 'recording' || phase === 'review' ? (
           <View className="mt-2 flex-row gap-2" pointerEvents="none">
             <GpsChip accuracy={rec.lastAccuracy} weak={rec.weakGps} recording={phase === 'recording'} />
             {phase === 'recording' && !rec.online && (
@@ -589,8 +608,12 @@ function MappingScreen() {
 
       {/* BOTTOM sheet */}
       <View
-        className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-card px-5 pt-4"
+        onLayout={(e) => setSheetH(Math.round(e.nativeEvent.layout.height))}
+        className="absolute bottom-0 rounded-t-3xl bg-card px-5 pt-4"
         style={{
+          // Planshetda panel markazda, ekran bo'ylab cho'zilmaydi.
+          width: Math.min(width, 680),
+          left: Math.max(0, (width - 680) / 2),
           paddingBottom: (keyboard > 0 ? keyboard : insets.bottom) + 16,
           shadowColor: '#0A1F14',
           shadowOpacity: 0.15,
@@ -607,7 +630,7 @@ function MappingScreen() {
               <>
                 {/* Qisqa yakuniy statistika */}
                 <View className="mb-4 flex-row">
-                  <StatBlock label={t.mappedStreets} value={String(streets.length)} accent="primary" />
+                  <StatBlock label={t.streetsShort} value={String(streets.length)} accent="primary" />
                   <StatBlock label={t.totalLength} value={fmtDistance(totalLength)} />
                   <StatBlock label={t.approved} value={String(approvedCount)} />
                 </View>
@@ -795,7 +818,7 @@ function MappingScreen() {
             {/* Secondary metrics */}
             <View className="mb-4 flex-row gap-2.5">
               <HudMetric icon="git-commit-outline" value={String(rec.pointCount)} label={t.points} />
-              <HudMetric icon="speedometer-outline" value={`${avgSpeedKmh(rec.distanceMeters, rec.durationSeconds)} km/h`} label={t.speedAvg} />
+              <HudMetric icon="speedometer-outline" value={avgSpeedKmh(rec.distanceMeters, rec.durationSeconds)} label={`${t.speedAvg}, km/h`} />
               <HudMetric
                 icon="locate"
                 value={rec.lastAccuracy != null ? fmtAccuracy(rec.lastAccuracy) : '—'}
@@ -831,7 +854,7 @@ function MappingScreen() {
                 <Text className="text-[12px] text-muted">
                   {reviewPath
                     ? `${fmtDistance(lineLengthMeters(reviewPath))} · ${reviewPath.length} ${t.pointsShort}`
-                    : `${fmtDistance(rec.distanceMeters)} · ${fmtDuration(rec.durationSeconds)} · ${rec.pointCount} ${t.points}`}
+                    : `${fmtDistance(rec.distanceMeters)} · ${fmtDuration(rec.durationSeconds)} · ${rec.pointCount} ${t.pointsShort}`}
                 </Text>
               </View>
               <Pressable
@@ -948,6 +971,7 @@ function StreetRow({
   mine: boolean;
   onPress: () => void;
 }) {
+  useAppearance();
   const dotColor = STATUS_COLOR[street.status] ?? colors.amber;
   return (
     <Pressable
@@ -996,6 +1020,7 @@ function StreetDetail({
   onDelete: () => void;
   onClose: () => void;
 }) {
+  useAppearance();
   const color = STATUS_COLOR[street.status] ?? colors.amber;
   return (
     <>
@@ -1068,6 +1093,7 @@ function ActionTile({
   accent?: boolean;
   danger?: boolean;
 }) {
+  useAppearance();
   const fg = danger ? colors.record : colors.primary;
   return (
     <Pressable
@@ -1104,6 +1130,7 @@ function LineStepper({
   base: number;
   onChange: (level: number) => void;
 }) {
+  useAppearance();
   const px = Math.max(1, Math.round(base * LINE_SCALES[level]));
   const atMin = level <= 0;
   const atMax = level >= LINE_SCALES.length - 1;
@@ -1154,6 +1181,7 @@ function ToolButton({
   disabled?: boolean;
   tone?: 'record';
 }) {
+  useAppearance();
   const fg = active ? colors.white : tone === 'record' ? colors.record : colors.ink;
   return (
     <Pressable
@@ -1190,6 +1218,7 @@ function ModeOption({
   onPress: () => void;
   primary?: boolean;
 }) {
+  useAppearance();
   return (
     <Pressable
       accessibilityRole="button"
@@ -1222,6 +1251,7 @@ function HudMetric({
   label: string;
   tone?: 'default' | 'record';
 }) {
+  useAppearance();
   const valueColor = tone === 'record' ? 'text-record' : 'text-ink';
   const iconColor = tone === 'record' ? colors.record : colors.primary;
   return (
@@ -1236,7 +1266,7 @@ function HudMetric({
           {value}
         </Text>
       </View>
-      <Text className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted" numberOfLines={1}>
+      <Text className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted" numberOfLines={2}>
         {label}
       </Text>
     </View>
@@ -1252,6 +1282,7 @@ function GpsChip({
   weak: boolean;
   recording: boolean;
 }) {
+  useAppearance();
   if (accuracy == null) {
     return <StatusChip icon="locate" text={t.gpsWaiting} tone="muted" />;
   }
@@ -1273,12 +1304,13 @@ function StatusChip({
   text: string;
   tone: 'primary' | 'record' | 'muted';
 }) {
+  useAppearance();
   const bg = tone === 'record' ? colors.record : tone === 'primary' ? colors.primary : colors.card;
   const fg = tone === 'muted' ? colors.body : colors.white;
   return (
     <View
       className="flex-row items-center self-start rounded-pill px-3 py-1.5"
-      style={{ backgroundColor: tone === 'muted' ? 'rgba(255,255,255,0.95)' : bg }}
+      style={{ backgroundColor: tone === 'muted' ? colors.card : bg }}
     >
       <Ionicons name={icon} size={13} color={fg} />
       <Text className="ml-1.5 text-[12px] font-bold" style={{ color: fg }}>

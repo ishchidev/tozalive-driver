@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
+import { useKeepAwake } from 'expo-keep-awake';
 import { driverKeys, fetchMahallaMap } from '@/api/driver';
 import { httpStatus, serverMessage, sessionKeys, startSession } from '@/api/session';
 import { MapCanvas } from '@/components/MapCanvas';
+import { RoadMetrics, TurnCard } from '@/components/road';
 import {
   BottomPanel,
   BusyLine,
@@ -20,6 +22,7 @@ import {
   Sheet,
   PillButton,
   StateView,
+  MapAndPanel,
 } from '@/components/drv';
 import { useAuth } from '@/lib/auth';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
@@ -27,8 +30,6 @@ import { useShift } from '@/lib/use-shift';
 import { openSessionScreen, useActiveSession } from '@/lib/use-session';
 import { useMyLocation } from '@/lib/use-my-location';
 import {
-  clockAfter,
-  etaMinutes,
   haversineKm,
   metersToRings,
   pointInRings,
@@ -40,16 +41,21 @@ import {
   validPt,
   type Pt,
 } from '@/lib/geo';
+import { useRoadRoute } from '@/lib/use-road-route';
 import { fmtKm } from '@/lib/format';
 import { DEFAULT_CENTER, drv } from '@/theme/tokens';
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
+import { useAppearance } from '@/lib/appearance';
 
 /** Chegara bo'lmasa — markazdan shu radius ichida "hududga kirdi" deb olinadi. */
 const ARRIVE_RADIUS_KM = 0.3;
 /** Server bilan bir xil: chegaradan shu masofagacha ishni boshlash mumkin. */
 const ON_SITE_BUFFER_M = 150;
+/** Tepadagi karta va pastdagi tugma yo'lni yopmasin. */
+const FIT = { top: 120, right: 60, bottom: 110, left: 50 };
 
 export default function NavigateToArea() {
+  useAppearance();
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const qc = useQueryClient();
@@ -91,9 +97,12 @@ export default function NavigateToArea() {
     [phonePt, vehiclePt],
   );
 
-  const straightKm = origin && dest ? haversineKm(origin, dest) : null;
-  const km = straightKm != null ? roadKm(straightKm) : null;
-  const minutes = km != null ? etaMinutes(km) : null;
+  const road = useRoadRoute(origin, dest, focused);
+  /** Yurish rejimi: xarita haydovchi ortidan boradi, tepada keyingi burilish. */
+  const [driving, setDriving] = useState(false);
+  const [overview, setOverview] = useState(0);
+  const navigating = driving && road.exact && !!phonePt;
+  useKeepAwake('driver-navigate', { suppressDeactivateWarnings: true });
 
   // "Hududdasiz" FAQAT telefon joylashuvi bo'yicha: mashina hududda turib,
   // haydovchi boshqa joydan ishni boshlay olmasin (server ham tekshiradi).
@@ -160,10 +169,13 @@ export default function NavigateToArea() {
     },
   });
 
-  const openExternal = () => {
-    if (!dest) return;
-    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lng}&travelmode=driving`).catch(() => {});
+  const toggleDriving = () => {
+    Haptics.selectionAsync().catch(() => {});
+    if (navigating) setOverview((n) => n + 1);
+    setDriving(!navigating);
   };
+  const bearing = road.progress?.bearing ?? 0;
+  const nav = useMemo(() => (navigating ? { bearing } : null), [navigating, bearing]);
 
   const target = useMemo(() => (dest ? { ...dest, tone: 'brand' as const } : null), [dest]);
   const route = useMemo(() => (origin && dest ? [origin, dest] : null), [origin, dest]);
@@ -173,7 +185,7 @@ export default function NavigateToArea() {
   if (!shift.data && shift.isLoading) {
     return (
       <View className="flex-1 items-center justify-center bg-dbg">
-        <ActivityIndicator color={drv.brand} size="large" />
+        <ActivityIndicator color={drv.brandInk} size="large" />
       </View>
     );
   }
@@ -199,7 +211,8 @@ export default function NavigateToArea() {
       <StatusBar style="light" />
       <View className="bg-dark" style={{ height: insets.top }} />
 
-      <View className="flex-1" style={{ backgroundColor: '#E7EEE7' }}>
+      <MapAndPanel>
+      <View className="flex-1" style={{ backgroundColor: drv.track }}>
         <MapCanvas
           center={center}
           live={[]}
@@ -210,34 +223,33 @@ export default function NavigateToArea() {
           me={me}
           target={target}
           route={route}
-          fitKey={`${sid}:${dest ? 1 : 0}:${origin ? 1 : 0}`}
+          road={road.map}
+          onRoutes={road.onRoutes}
+          onRouteSelect={road.onSelect}
+          navigate={nav}
+          onUserPan={() => setDriving(false)}
+          fitPadding={FIT}
+          fitKey={`${sid}:${dest ? 1 : 0}:${origin ? 1 : 0}:${road.exact ? 1 : 0}:${overview}`}
         />
         <View pointerEvents="box-none" className="absolute left-3.5 right-3.5 top-3.5 flex-row items-start justify-between">
-          <MapCard eyebrow={t.mapTarget} title={name} />
+          {nav && road.progress ? <TurnCard progress={road.progress} /> : <MapCard eyebrow={t.mapTarget} title={name} />}
           <GpsPill label={vehiclePt ? t.mapGpsLive : t.mapGpsNone} live={!!vehiclePt} />
         </View>
-        {dest ? (
+        {road.exact && phonePt ? (
           <PillButton
-            icon="navigate"
-            label={t.showRoute}
-            hint={t.openInGoogleMaps}
-            onPress={openExternal}
-            style={{ position: 'absolute', right: 14, bottom: 36 }}
+            icon={nav ? 'map-outline' : 'navigate'}
+            label={nav ? t.routeOverview : t.showRoute}
+            onPress={toggleDriving}
+            // Chapda: o'ngda Google'ning +/- tugmalari, pastda logotipi turadi.
+            style={{ position: 'absolute', left: 14, bottom: 60 }}
           />
         ) : null}
       </View>
 
       <BottomPanel>
-        <View className="flex-row gap-2.5">
-          <Metric center accent value={km != null ? fmtKm(km) : '—'} label={t.kmLeft} />
-          <Metric center value={minutes ?? '—'} label={t.minutesUnit} />
-          <Metric center value={minutes != null ? clockAfter(minutes) : '—'} label={t.arriveAt} />
-        </View>
+        <RoadMetrics road={road} />
         {dest ? (
-          <>
-            <BusyLine text={`${name} ${t.headingToSuffix}`} />
-            <Text className="-mt-1.5 text-center font-m600 text-[14px] text-ink2">{t.estNote}</Text>
-          </>
+          <BusyLine text={tf('headingTo', { name })} />
         ) : (
           <Text className="py-3 text-center font-m600 text-[15px] text-ink2">{t.locationUnknown}</Text>
         )}
@@ -282,7 +294,7 @@ export default function NavigateToArea() {
             />
             {awayFromArea && awayNote ? (
               <Text accessibilityRole="alert" className="mt-2 text-center font-m700 text-[15px] leading-[21px]" style={{ color: drv.dangerInk }}>
-                {t.notInAreaPrefix} {awayM != null ? `${fmtKm(roadKm(awayM / 1000))} km` : ''} {t.notInAreaSuffix}
+                {tf('notInArea', { km: fmtKm(roadKm((awayM ?? 0) / 1000)) })}
               </Text>
             ) : needPhoneGps ? (
               <Text className="mt-2 text-center font-m600 text-[14px] leading-[20px] text-ink2">{t.gettingLocation}</Text>
@@ -291,6 +303,7 @@ export default function NavigateToArea() {
         ) : null}
         <DButton label={t.cancelRoute} variant="ghost" size="md" haptic={false} onPress={() => router.back()} />
       </BottomPanel>
+      </MapAndPanel>
 
       <Sheet
         open={!!sheet}
@@ -301,7 +314,7 @@ export default function NavigateToArea() {
         }}
         icon="location"
         tone="green"
-        title={`${name} ${t.enteredSuffix}`}
+        title={tf('enteredArea', { name })}
       >
         <Text className="mb-0.5 mt-2 text-center font-m600 text-[15px] text-ink2">
           {sheet === 'gps' ? t.enteredSubGps : t.enteredSubManual}
@@ -313,7 +326,7 @@ export default function NavigateToArea() {
         {error ? (
           <View accessibilityRole="alert" className="mt-3 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-3">
             <Ionicons name="alert-circle" size={17} color={drv.danger} />
-            <Text className="ml-2 flex-1 font-m600 text-[15px] text-[#B02A2A]">{error}</Text>
+            <Text className="ml-2 flex-1 font-m600 text-[15px] text-dangerInk">{error}</Text>
           </View>
         ) : null}
         <View className="pt-4">

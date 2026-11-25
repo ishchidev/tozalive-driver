@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/theme/tokens';
+import { useAppearance } from '@/lib/appearance';
 
 type Variant = 'primary' | 'record' | 'ghost' | 'danger';
 
@@ -35,6 +36,7 @@ export function Button({
   variant?: Variant;
   loading?: boolean;
 } & PressableProps) {
+  useAppearance();
   const isDisabled = disabled || loading;
   return (
     <Pressable
@@ -59,7 +61,7 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={variant === 'ghost' ? colors.ink : colors.white} />
       ) : (
-        <Text className={`text-[15px] font-extrabold tracking-wide ${VARIANT_TEXT[variant]}`}>
+        <Text className={`text-center text-[15px] font-extrabold leading-[19px] tracking-wide ${VARIANT_TEXT[variant]}`}>
           {label}
         </Text>
       )}
@@ -82,6 +84,7 @@ export function ScreenHeader({
   accent?: 'primary' | 'record' | 'sky';
   right?: React.ReactNode;
 }) {
+  useAppearance();
   const accentColor =
     accent === 'record' ? colors.record : accent === 'sky' ? colors.sky : colors.primary;
   return (

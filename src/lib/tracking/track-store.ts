@@ -31,6 +31,10 @@ export interface TrackPoint {
 export interface TrackAck {
   gpsSource: 'tracker' | 'phone' | 'none' | null;
   phoneState: 'ok' | 'separated' | 'on_foot' | 'mock' | null;
+  /** Ish kuni nuqtalari hozir shu mahalla sessiyasiga hisoblanyapti. */
+  sessionId?: string | null;
+  /** Server ish kunini yopgan (navbat almashdi / 16 soat) — kuzatuv to'xtaydi. */
+  shiftClosed?: 'driver' | 'auto' | 'handover' | 'switched' | null;
 }
 
 export const CHUNK_SIZE = 50;
@@ -89,7 +93,7 @@ export interface TrackDeps {
   set: (key: string, value: string) => Promise<void>;
   remove: (key: string) => Promise<void>;
   send: (sessionId: string, points: TrackPoint[]) => Promise<TrackAck>;
-  failure: (error: unknown) => SendFailure;
+  failure: (error: unknown, owner: string) => SendFailure;
   onAck?: (sessionId: string, ack: TrackAck) => void;
   /** Server sessiyani qabul qilmadi (yopilgan / boshqa hisobniki). */
   onRejected?: (sessionId: string) => void;
@@ -213,7 +217,7 @@ export class TrackStore {
           const ack = await this.deps.send(job.head.s, job.points);
           this.deps.onAck?.(job.head.s, ack);
         } catch (error) {
-          outcome = this.deps.failure(error);
+          outcome = this.deps.failure(error, job.head.s);
         }
       }
       if (outcome === 'retry') return;
@@ -229,6 +233,12 @@ export class TrackStore {
       });
       if (outcome === 'stop') this.deps.onRejected?.(job.head.s);
     }
+  }
+
+  /** Shu eganing oxirgi saqlangan nuqtasi vaqti (ms) — fon uzilishini bilish uchun. */
+  async lastAt(owner: string): Promise<number | null> {
+    await this.load();
+    return this.index.last?.s === owner ? this.index.last.fix.t : null;
   }
 
   /** Shu sessiyaning hali yuborilmagan bo'laklari bormi. */

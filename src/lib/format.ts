@@ -1,3 +1,5 @@
+import { t, type StringKey } from '@/lib/i18n';
+
 export function fmtDistance(meters: number): string {
   if (meters < 1000) return `${Math.round(meters)} m`;
   return `${(meters / 1000).toFixed(2)} km`;
@@ -52,14 +54,14 @@ export function fmtDateLong(iso: string | null | undefined, months: string[]): s
   return `${d} ${months[m - 1] ?? ''} ${y}`;
 }
 
-/** Backend texnika turi (Wialon'dan ruscha, aralash yozilish) → o'zbekcha.
+/** Backend texnika turi (Wialon'dan ruscha, aralash yozilish) → ilova tilida.
  *  "мусоровоз 12м3" → "Chiqindi tashuvchi · 12 m³". Tanilmagan tur o'zgarishsiz. */
-const VEHICLE_TYPES: [RegExp, string][] = [
-  [/мусоровоз/i, 'Chiqindi tashuvchi'],
-  [/ассенизатор/i, 'Assenizator'],
-  [/мультилифт/i, 'Multilift'],
-  [/муравей/i, 'Muravey (mini yuk)'],
-  [/^damas$/i, 'Damas'],
+const VEHICLE_TYPES: [RegExp, StringKey | null, string?][] = [
+  [/мусоровоз/i, 'vehGarbage'],
+  [/ассенизатор/i, 'vehSewage'],
+  [/мультилифт/i, 'vehMultilift'],
+  [/муравей/i, 'vehMuravey'],
+  [/^damas$/i, null, 'Damas'],
 ];
 
 export function fmtVehicleType(turi: string | null | undefined): string {
@@ -68,7 +70,16 @@ export function fmtVehicleType(turi: string | null | undefined): string {
   const hit = VEHICLE_TYPES.find(([re]) => re.test(raw));
   if (!hit) return raw;
   const vol = raw.match(/(\d+(?:[.,]\d+)?)\s*м3/i);
-  return vol ? `${hit[1]} · ${vol[1]} m³` : hit[1];
+  const name = hit[1] ? t[hit[1]] : hit[2] ?? raw;
+  return vol ? `${name} · ${vol[1]} m³` : name;
+}
+
+/** Mashina qatori: nomi va turi — "ISUZU NQR 71 PL" / "Chiqindi tashuvchi · 7 m³".
+ *  Nomi noma'lum bo'lsa — turi, u ham bo'lmasa bo'sh. */
+export function fmtVehicle(v: { turi: string | null; model?: string | null; volumeM3?: number | null }): string[] {
+  const type = fmtVehicleType(v.turi);
+  const full = type && v.volumeM3 && !type.includes('m³') ? `${type} · ${v.volumeM3} m³` : type;
+  return [v.model?.trim() ?? '', full].filter(Boolean);
 }
 
 /** Davlat raqamini bir xil ko'rinishda chiqarish (backend kanonik "75083AAA"):
@@ -77,7 +88,11 @@ export function fmtVehicleType(turi: string | null | undefined): string {
 export function fmtPlate(plate: string | null | undefined): string {
   if (!plate) return '';
   // Backend xom qiymatni ham qaytaradi ("75/786 LAA") — ajratgichlar olib tashlanadi.
-  const raw = plate.replace(/[\s/.-]+/g, '').toUpperCase();
+  // Ba'zi raqamlar bazada kirillcha harf bilan ("75/447 КАА") — ko'rinishi bir xil.
+  const raw = plate
+    .replace(/[\s/.-]+/g, '')
+    .toUpperCase()
+    .replace(/[АВЕКМНОРСТХУ]/g, (c) => 'ABEKMHOPCTXY'['АВЕКМНОРСТХУ'.indexOf(c)]);
   let m = raw.match(/^(\d{2})(\d{3})([A-Z]{3})$/);
   if (m) return `${m[1]} ${m[2]} ${m[3]}`;
   m = raw.match(/^(\d{2})([A-Z])(\d{3})([A-Z]{2})$/);

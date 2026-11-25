@@ -33,5 +33,17 @@ export function linkState(
   return source === 'phone' ? 'phone' : 'waiting';
 }
 
+/**
+ * Bosh sahifadagi ish kuni qatori: mahalla ishidan tashqarida mashinadan
+ * uzoqlashish (tushlik, garaj) — xato emas, shuning uchun qizil ogohlantirish yo'q.
+ */
+export function dayLinkState(ack: TrackAck | null, blocked: LocationBlock | null): LinkState {
+  if (blocked === 'off') return 'blocked_off';
+  if (blocked === 'permission') return 'blocked_permission';
+  if (ack?.phoneState === 'mock') return 'mock';
+  if (ack?.gpsSource === 'tracker') return 'truck';
+  return ack ? 'phone' : 'waiting';
+}
+
 /** Yo'l hisoblanmayapti — katta qizil ogohlantirish. */
 export const isNotCounting = (s: LinkState): boolean => s === 'separated' || s === 'on_foot' || s === 'mock';
