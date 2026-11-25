@@ -1,11 +1,12 @@
 // Do'konga chiqarishdan oldingi tekshiruv: sozlama yetishmasa EAS build (pullik) boshlanmaydi.
-// Ishlatish: node release-check.cjs <android|ios|all> <preview|production>   (env — quyida; qiymatlar chop etilmaydi)
+// Ishlatish: node release-check.cjs <android|ios|all> <preview|aab|production>   (env — quyida; qiymatlar chop etilmaydi)
+//   aab — production profili bilan Play uchun AAB, do'konga YUBORILMAYDI (qo'lda yuklanadi), shuning uchun do'kon kalitlari shart emas.
 //   --apply <kalit-fayl>: eas.json ga Google kalit yo'li va ASC ID yoziladi (faqat CI ishchi nusxasida, commit qilinmaydi).
 const fs = require('node:fs');
 const path = require('node:path');
 
 const PLATFORMS = ['android', 'ios', 'all'];
-const PROFILES = ['preview', 'production'];
+const PROFILES = ['preview', 'aab', 'production'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function publicHttps(value) {
@@ -22,12 +23,14 @@ function check({ app, eas, env, platform, profile }) {
   const errors = [];
   if (!PLATFORMS.includes(platform)) errors.push(`platforma noto'g'ri: ${PLATFORMS.join(' | ')}`);
   if (!PROFILES.includes(profile)) errors.push(`profil noto'g'ri: ${PROFILES.join(' | ')}`);
+  if (profile === 'aab' && platform !== 'android') errors.push('aab faqat android uchun');
   if (errors.length) return errors;
 
+  const easProfile = profile === 'aab' ? 'production' : profile;
   const android = platform !== 'ios';
   const ios = platform !== 'android';
   const expo = (app && app.expo) || {};
-  const build = ((eas && eas.build) || {})[profile] || {};
+  const build = ((eas && eas.build) || {})[easProfile] || {};
 
   if (!env.EXPO_TOKEN) errors.push("EXPO_TOKEN secret'i yo'q");
   if (!expo.owner) errors.push("app.json: expo.owner yo'q");
@@ -37,7 +40,7 @@ function check({ app, eas, env, platform, profile }) {
   if (android && !(expo.android || {}).package) errors.push("app.json: expo.android.package yo'q");
   if (ios && !(expo.ios || {}).bundleIdentifier) errors.push("app.json: expo.ios.bundleIdentifier yo'q");
   if (!publicHttps((build.env || {}).EXPO_PUBLIC_API_URL)) {
-    errors.push(`eas.json: ${profile} profilida EXPO_PUBLIC_API_URL ochiq https manzil bo'lsin (aks holda ilova localhost'ga uriladi)`);
+    errors.push(`eas.json: ${easProfile} profilida EXPO_PUBLIC_API_URL ochiq https manzil bo'lsin (aks holda ilova localhost'ga uriladi)`);
   }
 
   if (profile === 'production') {
