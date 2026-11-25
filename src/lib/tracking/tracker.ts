@@ -11,7 +11,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { httpStatus, sendTrackPoints } from '@/api/session';
 import { sendShiftPoints } from '@/api/shift';
 import { t } from '@/lib/i18n';
@@ -26,6 +26,10 @@ const FLUSH_EVERY_MS = 20_000;
 /** Fon kuzatuvi shundan uzoq jim qolgan bo'lsa — telefon ilovani "uxlatgan" (batareya tejash). */
 const SLEEP_GAP_MS = 10 * 60_000;
 const SLEPT_KEY = 'driver_track_slept_v1';
+/** Fon xizmati faqat ilova oldinda bo'lsa boshlanadi: tizim oynasidan keyin kutamiz. */
+const START_TRIES = 3;
+const START_RETRY_MS = 400;
+const ACTIVE_WAIT_MS = 3_000;
 
 export type TrackMode = 'off' | 'background' | 'foreground';
 export interface TrackSnapshot {
@@ -177,12 +181,30 @@ export async function startTracking(owner: string): Promise<void> {
   return starting;
 }
 
-async function doStart(owner: string): Promise<void> {
-  if (snapshot.owner === owner && snapshot.mode !== 'off') return;
-  if (snapshot.owner !== owner) patch({ owner, ack: null, rejected: false, lastFixAt: null });
-  await AsyncStorage.setItem(SESSION_KEY, owner).catch(() => {});
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-  if (canBackground) {
+function untilActive(): Promise<void> {
+  if (AppState.currentState === 'active') return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      sub.remove();
+      resolve();
+    };
+    const timer = setTimeout(done, ACTIVE_WAIT_MS);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') done();
+    });
+  });
+}
+
+/** Fon xizmatini boshlaydi. Ruxsat yoki GPS oynasi yopilgan lahzada Android uni
+ *  rad etadi ("ilova orqada") — shuning uchun kutib, qayta uriniladi. */
+async function startBackground(owner: string): Promise<boolean> {
+  for (let i = 0; i < START_TRIES; i++) {
+    if (i) await delay(START_RETRY_MS);
+    await untilActive();
+    if (snapshot.owner !== owner) return false;
     try {
       await Location.startLocationUpdatesAsync(TASK, {
         accuracy: Location.Accuracy.High,
@@ -199,19 +221,52 @@ async function doStart(owner: string): Promise<void> {
           killServiceOnDestroy: false,
         },
       });
-      watcher?.remove();
-      watcher = null;
-      patch({ mode: 'background' });
-      return;
+      return true;
     } catch {
-      // Expo Go yoki xizmat ruxsat etilmadi — ilova ochiq paytda kuzatamiz.
+      // Expo Go yoki ilova hali oldinga qaytmagan.
     }
   }
-  watcher?.remove();
-  watcher = await Location.watchPositionAsync(
-    { accuracy: Location.Accuracy.High, timeInterval: 10_000, distanceInterval: 0 },
-    (l) => void record([l]).catch(() => {}),
-  );
+  return false;
+}
+
+async function stopBackground(): Promise<void> {
+  try {
+    if (await Location.hasStartedLocationUpdatesAsync(TASK)) await Location.stopLocationUpdatesAsync(TASK);
+  } catch {
+    // Vazifa ro'yxatda yo'q — to'xtatadigan narsa yo'q.
+  }
+}
+
+async function doStart(owner: string): Promise<void> {
+  // Zaxira ("foreground") rejim yakuniy emas: har chaqiruvda fon xizmati yana sinaladi.
+  if (snapshot.owner === owner && (snapshot.mode === 'background' || (snapshot.mode === 'foreground' && !canBackground))) return;
+  if (snapshot.owner !== owner) patch({ owner, ack: null, rejected: false, lastFixAt: null });
+  await AsyncStorage.setItem(SESSION_KEY, owner).catch(() => {});
+
+  if (canBackground && (await startBackground(owner))) {
+    // Xizmat boshlanayotganda ish tugatilgan bo'lsa — ortidan yopamiz.
+    if (snapshot.owner !== owner) {
+      await stopBackground();
+      return;
+    }
+    watcher?.remove();
+    watcher = null;
+    patch({ mode: 'background' });
+    return;
+  }
+  if (snapshot.owner !== owner) return;
+  // Fon xizmati yo'q — ilova ochiq paytda kuzatamiz.
+  if (!watcher) {
+    const sub = await Location.watchPositionAsync(
+      { accuracy: Location.Accuracy.High, timeInterval: 10_000, distanceInterval: 0 },
+      (l) => void record([l]).catch(() => {}),
+    );
+    if (snapshot.owner !== owner) {
+      sub.remove();
+      return;
+    }
+    watcher = sub;
+  }
   patch({ mode: 'foreground' });
 }
 
@@ -221,14 +276,9 @@ export async function stopTracking(owner?: string): Promise<void> {
   watcher?.remove();
   watcher = null;
   await AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
-  if (canBackground) {
-    try {
-      if (await Location.hasStartedLocationUpdatesAsync(TASK)) await Location.stopLocationUpdatesAsync(TASK);
-    } catch {
-      // Vazifa ro'yxatda yo'q — to'xtatadigan narsa yo'q.
-    }
-  }
+  // Avval egasi bo'shatiladi: hali boshlanayotgan xizmat buni ko'rib to'xtaydi.
   patch({ mode: 'off', owner: null, lastFixAt: null });
+  if (canBackground) await stopBackground();
   flushSoon(true);
 }
 

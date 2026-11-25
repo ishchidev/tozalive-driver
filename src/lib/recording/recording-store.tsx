@@ -15,6 +15,7 @@ import { finishSession, pushPoints, startSession } from '@/api/mapping';
 import { httpStatus } from '@/api/session';
 import { evaluateFix, toPayload, WEAK_ACCURACY_M, type RawFix } from './gps';
 import { useAuth, userFromToken } from '../auth';
+import { locationPermission } from '../location-permission';
 import { getToken } from '../secure-token';
 
 const JOURNAL_KEY = 'driver_active_session_v1';
@@ -274,7 +275,7 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
       if (journal.current) {
         return { ok: false, error: 'busy' };
       }
-      const perm = await Location.requestForegroundPermissionsAsync();
+      const perm = await locationPermission();
       if (perm.status !== 'granted') {
         return { ok: false, error: 'permission' };
       }

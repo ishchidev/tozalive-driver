@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Linking, PermissionsAndroid, Platform } from 'react-native';
 import * as Location from 'expo-location';
 import { useAuth } from '@/lib/auth';
@@ -6,6 +6,7 @@ import { useSelectedVehicle } from '@/lib/selected-vehicle';
 import { useActiveSession } from '@/lib/use-session';
 import type { LocationBlock } from '@/lib/use-my-location';
 import { flushTrackSoon, getTrackSnapshot, startTracking, stopTracking, subscribeTrack, type TrackSnapshot } from './tracker';
+import { locationPermission } from '@/lib/location-permission';
 import { quickPosition } from '@/lib/quick-position';
 import { getWorkday, shiftOwner, subscribeWorkday, workday } from './workday';
 import type { LocalShift, ShiftState } from './shift-store';
@@ -48,6 +49,8 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
   const [blocked, setBlocked] = useState<LocationBlock | null>(null);
   const [canAsk, setCanAsk] = useState(true);
   const [attempt, setAttempt] = useState(0);
+  /** Ruxsat oynasi shu ish uchun ko'rsatilgan: ilovaga qaytganda qayta so'ralmaydi. */
+  const askedFor = useRef<string | null>(null);
 
   const session = active.session;
   const day = useSyncExternalStore(subscribeWorkday, getWorkday, getWorkday);
@@ -67,13 +70,16 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!sessionId) {
+      askedFor.current = null;
       if (known) void stopTracking();
       return;
     }
     let alive = true;
     (async () => {
       try {
-        const perm = await Location.requestForegroundPermissionsAsync();
+        const ask = askedFor.current !== sessionId;
+        askedFor.current = sessionId;
+        const perm = await locationPermission(ask);
         if (!alive) return;
         setCanAsk(perm.canAskAgain);
         if (perm.status !== 'granted') {
@@ -111,7 +117,8 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
           ]);
           const next: LocationBlock | null = perm.status !== 'granted' ? 'permission' : on ? null : 'off';
           setBlocked((cur) => {
-            if (cur && !next) setAttempt((n) => n + 1);
+            // Ruxsat qaytdi yoki fon xizmati hali boshlanmagan — qayta urinamiz.
+            if ((cur && !next) || (!next && getTrackSnapshot().mode === 'foreground')) setAttempt((n) => n + 1);
             return next;
           });
         } catch {
@@ -144,6 +151,7 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Rad etildi — tugma joyida qoladi.
       }
+      askedFor.current = null;
       setAttempt((n) => n + 1);
     })();
   }, [blocked, canAsk]);
