@@ -1,6 +1,7 @@
 name: Release
 # Do'konlarga chiqarish — FAQAT qo'lda (Actions → Release → Run workflow), faqat main'dan.
 #   preview    — ichki sinov: Android APK (havola bilan), iOS ad-hoc. Do'konga yuborilmaydi.
+#   aab        — Android AAB (production profili), do'konga YUBORILMAYDI: fayl expo.dev'dan olinib, Play Console'ga qo'lda yuklanadi.
 #   production — EAS build + yuborish: Play Market (internal track, draft) va App Store Connect (TestFlight).
 #                Ommaviy chiqarish Play Console / App Store Connect'da odam tomonidan bosiladi.
 # production uchun repo o'zgaruvchisi DRIVER_RELEASE_ENABLED=true shart (backend'dagi driver API prod'da bo'lgunicha yoqilmaydi).
@@ -15,9 +16,9 @@ on:
         options: [android, ios, all]
         default: android
       profile:
-        description: "preview — sinov, production — do'kon"
+        description: "preview — sinov APK, aab — Play uchun fayl (yuborilmaydi), production — do'kon"
         type: choice
-        options: [preview, production]
+        options: [preview, aab, production]
         default: preview
 
 permissions:
@@ -90,6 +91,11 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: '"$EAS" build --platform "$PLATFORM" --profile preview --non-interactive --no-wait'
+      - name: Build (Play uchun AAB, yuborilmaydi)
+        if: inputs.profile == 'aab'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: '"$EAS" build --platform android --profile production --non-interactive --no-wait'
       - name: Build va do'konga yuborish
         if: inputs.profile == 'production'
         env:
