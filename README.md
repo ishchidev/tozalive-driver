@@ -8,7 +8,7 @@ Field app for the TOZALIVE platform. One app, two permission-gated modules:
   mahalla maps, completion/undo and problem reports.
 
 Built with Expo SDK 58, React Native 0.88, Expo Router, TypeScript, NativeWind, TanStack Query,
-`react-native-maps` (Google Maps), `expo-location`, `expo-task-manager`. Runs in **Expo Go on Android**
+Google Maps in `react-native-webview`, `expo-location`, `expo-task-manager`. Runs in **Expo Go on Android**
 (background GPS needs a dev or release build, see below).
 
 ## Architecture
