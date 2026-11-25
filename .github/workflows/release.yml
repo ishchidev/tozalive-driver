@@ -1,0 +1,116 @@
+name: Release
+# Do'konlarga chiqarish — FAQAT qo'lda (Actions → Release → Run workflow), faqat main'dan.
+#   preview    — ichki sinov: Android APK (havola bilan), iOS ad-hoc. Do'konga yuborilmaydi.
+#   production — EAS build + yuborish: Play Market (internal track, draft) va App Store Connect (TestFlight).
+#                Ommaviy chiqarish Play Console / App Store Connect'da odam tomonidan bosiladi.
+# production uchun repo o'zgaruvchisi DRIVER_RELEASE_ENABLED=true shart (backend'dagi driver API prod'da bo'lgunicha yoqilmaydi).
+# Secret'lar: EXPO_TOKEN, GOOGLE_SERVICE_ACCOUNT_KEY, APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD. O'zgaruvchi: ASC_APP_ID.
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Platforma"
+        type: choice
+        options: [android, ios, all]
+        default: android
+      profile:
+        description: "preview — sinov, production — do'kon"
+        type: choice
+        options: [preview, production]
+        default: preview
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ready:
+    name: "Tayyorlik"
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Sozlamalar joyidami
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          PROFILE: ${{ inputs.profile }}
+          RELEASE_ENABLED: ${{ vars.DRIVER_RELEASE_ENABLED }}
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          GOOGLE_SERVICE_ACCOUNT_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_KEY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: node .github/scripts/release-check.cjs "$PLATFORM" "$PROFILE"
+
+  ci:
+    needs: ready
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: "EAS (${{ matrix.platform }})"
+    needs: [ready, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(inputs.platform == 'all' && '["android","ios"]' || format('["{0}"]', inputs.platform)) }}
+    env:
+      # eas-cli va uning hamma bog'liqliklari lockfile bilan qotirilgan; o'rnatish sirsiz va install skriptlarisiz.
+      EAS: .github/tools/eas/node_modules/.bin/eas
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm ci --ignore-scripts --prefix .github/tools/eas
+      # Bepul tekshiruv: token yaroqli va app.json dagi loyiha (owner, projectId) shu tokenga ochiq. Yo'q bo'lsa — build boshlanmaydi.
+      - name: Expo loyihasiga kirish
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: '"$EAS" project:info'
+      - name: Build (sinov)
+        if: inputs.profile == 'preview'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: '"$EAS" build --platform "$PLATFORM" --profile preview --non-interactive --no-wait'
+      - name: Build va do'konga yuborish
+        if: inputs.profile == 'production'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          RELEASE_ENABLED: ${{ vars.DRIVER_RELEASE_ENABLED }}
+          ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+          GOOGLE_SERVICE_ACCOUNT_KEY: ${{ matrix.platform == 'android' && secrets.GOOGLE_SERVICE_ACCOUNT_KEY || '' }}
+          APPLE_ID: ${{ matrix.platform == 'ios' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.platform == 'ios' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          EXPO_APPLE_ID: ${{ matrix.platform == 'ios' && secrets.APPLE_ID || '' }}
+          EXPO_APPLE_PASSWORD: ${{ matrix.platform == 'ios' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+        run: |
+          set -euo pipefail
+          KEY=""
+          if [ "$PLATFORM" = android ]; then
+            KEY="$(mktemp "$RUNNER_TEMP/play-XXXXXX.json")"
+            trap 'rm -f "$KEY"' EXIT
+            printf '%s' "$GOOGLE_SERVICE_ACCOUNT_KEY" > "$KEY"
+            node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" "$KEY" 2>/dev/null || { echo "::error::GOOGLE_SERVICE_ACCOUNT_KEY yaroqli JSON emas"; exit 1; }
+          fi
+          node .github/scripts/release-check.cjs "$PLATFORM" production --apply "$KEY"
+          # Kalit fayl orqali berildi — eas jarayonining muhitida ortiqcha sirlar qolmasin.
+          unset GOOGLE_SERVICE_ACCOUNT_KEY APPLE_ID APPLE_APP_SPECIFIC_PASSWORD
+          "$EAS" build --platform "$PLATFORM" --profile production --non-interactive --no-wait --auto-submit
