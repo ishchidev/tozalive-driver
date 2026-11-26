@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
@@ -11,12 +11,16 @@ import { fmtPlate, fmtVehicle } from '@/lib/format';
 import { AppBar, DButton, DCard, ListItem, PlateBadge, Sheet } from '@/components/drv';
 import { t, tf } from '@/lib/i18n';
 import { useAppearance } from '@/lib/appearance';
+import { getWorkday, subscribeWorkday } from '@/lib/tracking/workday';
 
 export default function DriverProfile() {
   useAppearance();
   const { user, signOut } = useAuth();
   const { vehicle, profile, locked, clear } = useSelectedVehicle();
   const [confirm, setConfirm] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  // Chiqish ish kunini ham tugatadi — haydovchi buni oldindan bilsin.
+  const dayOpen = !!useSyncExternalStore(subscribeWorkday, getWorkday, getWorkday).current;
   const { pending, failedCount, flushNow } = useOfflineQueue();
   const unsent = pending + failedCount;
 
@@ -92,6 +96,11 @@ export default function DriverProfile() {
       </ScrollView>
 
       <Sheet open={confirm} onClose={() => setConfirm(false)} icon="log-out-outline" tone="red" title={t.signOutConfirmTitle}>
+        {dayOpen ? (
+          <View accessibilityRole="alert" className="mt-3.5 rounded-dlg border border-warnLine bg-warnSoft p-4">
+            <Text className="font-m700 text-[15px] leading-[22px] text-warnInk">{t.signOutEndsDay}</Text>
+          </View>
+        ) : null}
         {unsent > 0 ? (
           <View accessibilityRole="alert" className="mt-3.5 rounded-dlg border border-warnLine bg-warnSoft p-4">
             <Text className="font-m700 text-[15px] leading-[22px] text-warnInk">
@@ -104,13 +113,19 @@ export default function DriverProfile() {
             label={t.signOutConfirmYes}
             variant="danger"
             size="xl"
+            loading={leaving}
             onPress={() => {
-              setConfirm(false);
-              void signOut();
+              // Oyna yuborish tugaguncha ochiq turadi (2–4 soniya): "hech narsa bo'lmadi" deb qayta bosilmasin.
+              if (leaving) return;
+              setLeaving(true);
+              void signOut().finally(() => {
+                setLeaving(false);
+                setConfirm(false);
+              });
             }}
           />
           <View className="mt-1.5">
-            <DButton label={t.cancel} variant="ghost" size="md" haptic={false} onPress={() => setConfirm(false)} />
+            <DButton label={t.cancel} variant="ghost" size="md" haptic={false} disabled={leaving} onPress={() => setConfirm(false)} />
           </View>
         </View>
       </Sheet>

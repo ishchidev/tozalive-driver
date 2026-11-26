@@ -2,6 +2,7 @@ import type { DriverReport, ReportCategory } from '@/api/driver';
 import type { IconName } from '@/components/drv';
 import { drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
+import { tashkentDay, tashkentDM, tashkentHM } from '@/lib/format';
 
 /** Muammo turlari — forma, ro'yxat va chat sarlavhasi uchun yagona jadval. */
 export const REPORT_CATEGORIES: { key: ReportCategory; icon: IconName; label: string }[] = [
@@ -29,17 +30,14 @@ export const REPORT_STATUS_ICON: Record<DriverReport['status'], { bg: string; fg
   get resolved() { return { bg: drv.accentSoft, fg: drv.brandInk }; },
 };
 
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/** "11.11 · 14:05" */
+/** "11.11 · 14:05" (Toshkent vaqti). */
 export function reportWhen(iso: string): string {
-  const d = new Date(iso);
-  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const ms = Date.parse(iso);
+  return `${tashkentDM(ms)} · ${tashkentHM(ms)}`;
 }
 
-/** Chat pufakchasi vaqti: bugun — "14:05", aks holda "11.11 · 14:05". */
+/** Chat pufakchasi vaqti: bugun — "14:05", aks holda "11.11 · 14:05" (Toshkent vaqti). */
 export function chatTime(iso: string, now = new Date()): string {
-  const d = new Date(iso);
-  const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
-  return sameDay ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : reportWhen(iso);
+  const ms = Date.parse(iso);
+  return tashkentDay(ms) === tashkentDay(now.getTime()) ? tashkentHM(ms) : reportWhen(iso);
 }

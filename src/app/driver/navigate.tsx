@@ -199,7 +199,7 @@ export default function NavigateToArea() {
             text={shift.isError ? t.serverErrSub : t.taskNotFoundSub}
             action={t.toHome}
             actionIcon="home"
-            onAction={() => router.back()}
+            onAction={() => router.dismissTo('/driver')}
           />
         </DCard>
       </View>

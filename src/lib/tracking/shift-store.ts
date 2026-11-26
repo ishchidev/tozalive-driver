@@ -141,6 +141,11 @@ export class ShiftStore {
   }
 
   /** Hisobdan chiqilganda: server bilan boshqa gaplashib bo'lmaydi. */
+  /** Hozir telefonda kirgan hisob (token bo'yicha); aniqlab bo'lmasa null. */
+  currentUserId(): Promise<string | null> {
+    return this.deps.userId().catch(() => null);
+  }
+
   async forget(): Promise<void> {
     await this.load();
     const cur = this.state.current;

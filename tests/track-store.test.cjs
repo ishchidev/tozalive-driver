@@ -197,3 +197,23 @@ test('link state: "not counted" wins, then the tracker, then the phone', () => {
   assert.equal(linkState(undefined, null, null), 'waiting');
   assert.deepEqual(['separated', 'on_foot', 'mock', 'truck', 'phone', 'waiting'].map(isNotCounting), [true, true, true, false, false, false]);
 });
+
+test('a future-stamped fix is refused, so it cannot swallow the rest of the day', () => {
+  const now = T0 + 60_000;
+  assert.equal(keepFix(fix(3600, 30), fix(0), now), false);
+  // Clock corrected backwards by more than 5 min: continue from the new time.
+  assert.equal(keepFix(fix(0, 30), fix(900), T0 + 1_000_000), true);
+  // Small out-of-order arrivals are still dropped.
+  assert.equal(keepFix(fix(0, 30), fix(10), now), false);
+});
+
+test("another login's unsent day waits without blocking this driver's points", async () => {
+  const h = harness({ defer: async (owner) => owner === 'shift:other' });
+  await h.store.add('shift:other', run(3));
+  await h.store.add('shift:mine', run(3, 10));
+  await h.store.flush();
+  assert.deepEqual(h.sent.map((x) => x.s), ['shift:mine']);
+  // The deferred owner's chunk stays on disk for its own login.
+  assert.equal(h.chunks(), 1);
+  assert.equal(await h.store.pending('shift:other'), true);
+});

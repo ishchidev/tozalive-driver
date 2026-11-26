@@ -87,7 +87,7 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
   const [sessionInfo, setSessionInfo] = useState<{ sessionId: string; mahallaId: string } | null>(null);
   const ownerToken = useCallback(async () => {
     const token = await getToken();
-    if (!active.current || !token || !user?.canRecord || userFromToken(token)?.id !== user.id) throw new Error('Session changed');
+    if (!active.current || !token || !user?.canRecord || userFromToken(token, true)?.id !== user.id) throw new Error('Session changed');
     return token;
   }, [user]);
   const journal = useRef<Journal | null>(null);
@@ -268,13 +268,13 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
     durationTimer.current = null;
   }, []);
 
-  const start = useCallback(
+  /** Boshlash ketmoqda (ruxsat, server): ikkinchi bosish ikkinchi sessiya va
+   *  to'xtatib bo'lmaydigan ikkinchi GPS kuzatuvchisini ochmasin. */
+  const starting = useRef(false);
+  const stopping = useRef(false);
+
+  const startInner = useCallback(
     async (mahallaId: string): Promise<StartResult> => {
-      // Tugallanmagan chizish (yoki tiklangan qoralama) bor — ustidan yozilsa
-      // nuqtalari yo'qoladi va eski GPS kuzatuvchisi to'xtamay qoladi.
-      if (journal.current) {
-        return { ok: false, error: 'busy' };
-      }
       const perm = await locationPermission();
       if (perm.status !== 'granted') {
         return { ok: false, error: 'permission' };
@@ -323,7 +323,9 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
         setSessionInfo(null);
         await AsyncStorage.removeItem(storageKey).catch(() => {});
         setStatus('idle');
-        finishSession(session.id, 0, 0, await ownerToken()).catch(() => {});
+        void ownerToken()
+          .then((token) => finishSession(session.id, 0, 0, token))
+          .catch(() => {});
         return { ok: false, error: 'gps' };
       }
 
@@ -338,6 +340,23 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
       return { ok: true };
     },
     [flush, onFix, persist, ownerToken, storageKey],
+  );
+
+  const start = useCallback(
+    async (mahallaId: string): Promise<StartResult> => {
+      // Tugallanmagan chizish (yoki tiklangan qoralama) bor — ustidan yozilsa
+      // nuqtalari yo'qoladi va eski GPS kuzatuvchisi to'xtamay qoladi.
+      if (journal.current || starting.current) {
+        return { ok: false, error: 'busy' };
+      }
+      starting.current = true;
+      try {
+        return await startInner(mahallaId);
+      } finally {
+        starting.current = false;
+      }
+    },
+    [startInner],
   );
 
   const discard = useCallback(async () => {
@@ -363,7 +382,7 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
     setHasUnsynced(false);
   }, [stopTimers, stopSettleTimer, syncAndFinish, storageKey]);
 
-  const stop = useCallback(async () => {
+  const stopInner = useCallback(async () => {
     if (watcher.current) {
       watcher.current.remove();
       watcher.current = null;
@@ -378,13 +397,26 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
     }
     j.endedAt = Date.now();
     await persist();
-    // Ketayotgan sinxronlashni kutamiz, keyin qolgan nuqtalar yuboriladi va
-    // sessiya yopiladi. Tarmoq bo'lmasa — fonda qayta urinamiz.
-    await flush();
-    if (!(await settleDraft())) scheduleSettle();
+    // Chiziq telefonda saqlandi: ko'rib chiqish darhol ochiladi. Sekin internetda
+    // tugma 20 soniyagacha "qotib" turmasin — qolgan nuqtalar va sessiyani yopish
+    // fonda ketadi (bo'lmasa qayta urinadi).
     setStatus('finished');
+    void (async () => {
+      await flush();
+      if (!(await settleDraft())) scheduleSettle();
+    })().catch(() => scheduleSettle());
     return { empty: false };
   }, [flush, stopTimers, persist, settleDraft, scheduleSettle, discard]);
+
+  const stop = useCallback(async () => {
+    if (stopping.current) return { empty: false };
+    stopping.current = true;
+    try {
+      return await stopInner();
+    } finally {
+      stopping.current = false;
+    }
+  }, [stopInner]);
 
   const toLineString = useCallback((): LngLat[] => {
     const j = journal.current;

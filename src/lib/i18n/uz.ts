@@ -61,6 +61,8 @@ export const uz = {
   sigSearch: 'Joyingiz aniqlanmoqda',
   sigSearchSub: 'Ochiq joyda biroz kuting',
   startBusy: 'Avvalgi ko‘cha saqlanmagan. Avval uni saqlang yoki o‘chiring.',
+  draftElsewhere: 'Boshqa mahallada saqlanmagan ko‘cha qoldi. Avval uni saqlang yoki o‘chiring.',
+  openDraft: 'Ko‘chani ochish',
   startPermission: 'Ilovaga joylashuvni ko‘rishga ruxsat bering, keyin qayta bosing.',
   startOff: 'Telefonda joylashuv (GPS) o‘chiq. Yoqib, qayta bosing.',
   startNetwork: 'Internet yo‘q. Boshlash uchun internet kerak.',
@@ -139,6 +141,8 @@ export const uz = {
   failedSheetTitle: 'Bu belgilar yuborilmadi',
   failedSheetText: 'Ular qabul qilinmadi. Yana urinib ko‘ring. Baribir ketmasa, o‘chiring va dispetcherga ayting.',
   failedDiscardBtn: 'O‘chirish',
+  failedDiscardWarn: '{n} ta belgi butunlay o‘chadi. Ularni qaytarib bo‘lmaydi.',
+  failedDiscardYes: 'Ha, butunlay o‘chirish',
   mapFailedTitle: 'Xarita ochilmadi',
   mapFailedText: 'Internetni tekshiring va qayta urinib ko‘ring.',
 
@@ -316,6 +320,7 @@ export const uz = {
   notSet: 'Ko‘rsatilmagan',
   signOutConfirmTitle: 'Tizimdan chiqasizmi?',
   signOutConfirmYes: 'Ha, chiqish',
+  signOutEndsDay: 'Ish kuni ham tugaydi: telefon GPS yozishni to‘xtatadi.',
 
   // Holatlar
   // ── HAYDOVCHI ish sessiyasi (maket: DRV-02…DRV-18) ─────────────────────────

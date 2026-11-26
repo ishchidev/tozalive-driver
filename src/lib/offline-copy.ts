@@ -11,6 +11,34 @@ export function isFreshCopy(savedAt: number, now = Date.now()): boolean {
   return Number.isFinite(savedAt) && savedAt <= now && serviceDate(new Date(savedAt)) === serviceDate(new Date(now));
 }
 
+let pruned: Promise<void> | null = null;
+/** Eski kunlarning nusxalari (har kun yangi kalit: `shift:<raqam>:<sana>`) o'chiriladi.
+ *  Aks holda ular yig'ilib, Android'ning 6 MB omborini to'ldirib, GPS nuqtalari
+ *  va navbatdagi amallarni yozib bo'lmay qolardi. Ilova ochilganda bir marta. */
+export function pruneStaleCopies(now = Date.now()): Promise<void> {
+  pruned ??= (async () => {
+    try {
+      const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(PREFIX));
+      if (!keys.length) return;
+      const stale: string[] = [];
+      for (const [key, raw] of await AsyncStorage.multiGet(keys)) {
+        let at: unknown;
+        try {
+          at = raw ? (JSON.parse(raw) as { at?: unknown }).at : undefined;
+        } catch {
+          at = undefined;
+        }
+        if (typeof at !== 'number' || !isFreshCopy(at, now)) stale.push(key);
+      }
+      if (stale.length) await AsyncStorage.multiRemove(stale);
+    } catch {
+      // Ombor ochilmadi — keyingi ochilishda qayta urinadi.
+      pruned = null;
+    }
+  })();
+  return pruned;
+}
+
 /**
  * So'rov javobining telefondagi nusxasi. Ilova internetsiz qayta ochilganda
  * (so'rovlar keshi xotirada, yopilganda yo'qoladi) oxirgi ma'lum holat
@@ -29,6 +57,7 @@ export function useOfflineCopy<T>(queryKey: QueryKey, name: string | null, data:
     let active = true;
     void (async () => {
       try {
+        await pruneStaleCopies();
         const raw = await AsyncStorage.getItem(PREFIX + name);
         if (!raw || !active) return;
         const saved = JSON.parse(raw) as { at?: unknown; data?: T };

@@ -14,7 +14,7 @@ mod.filename = filename;
 mod.paths = module.paths;
 mod.require = () => ({ t: { vehGarbage: 'Chiqindi tashuvchi', vehMultilift: 'Multilift' } });
 mod._compile(out.outputText, filename);
-const { fmtPlate, fmtVehicle } = mod.exports;
+const { fmtPlate, fmtVehicle, tashkentHM, tashkentDM, tashkentDay } = mod.exports;
 
 test('a plate looks the same whatever letters and separators it is stored with', () => {
   for (const p of ['75447KAA', '75/447 KAA', '75/447 КАА', '75 447 kaa']) assert.equal(fmtPlate(p), '75 447 KAA');
@@ -30,4 +30,12 @@ test('without a name (older server, saved copy, unknown truck) the type is shown
   assert.deepEqual(fmtVehicle({ turi: 'Мультилифт' }), ['Multilift']);
   assert.deepEqual(fmtVehicle({ turi: 'DAMAS', model: null, volumeM3: null }), ['Damas']);
   assert.deepEqual(fmtVehicle({ turi: null }), []);
+});
+
+test('times are shown in Tashkent time whatever zone the phone is set to', () => {
+  // 2026-11-26 19:30 UTC = 2026-11-27 00:30 in Tashkent.
+  const ms = Date.parse('2026-11-26T19:30:00Z');
+  assert.equal(tashkentHM(ms), '00:30');
+  assert.equal(tashkentDM(ms), '27.11');
+  assert.equal(tashkentDay(ms), '2026-11-27');
 });

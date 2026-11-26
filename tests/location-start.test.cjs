@@ -82,13 +82,14 @@ function tracker() {
       stopLocationUpdatesAsync: async () => { st.stops += 1; },
       watchPositionAsync: async () => { st.watchers += 1; return { remove() { st.watchers -= 1; } }; },
     },
-    'expo-task-manager': { defineTask() {} },
+    'expo-task-manager': { defineTask(_name, fn) { st.task = fn; } },
     'react-native': { Platform: { OS: 'android' }, AppState },
     '@/api/session': { httpStatus: () => undefined, sendTrackPoints: async () => ({}) },
     '@/api/shift': { sendShiftPoints: async () => ({}) },
     '@/lib/i18n': { t: {} },
     '@/theme/tokens': { drv: {} },
-    './track-store': { TrackStore: class { async flush() {} async add() {} async lastAt() { return null; } } },
+    '@/lib/secure-token': { sessionPresence: async () => st.presence ?? 'yes' },
+    './track-store': { TrackStore: class { constructor(deps) { st.deps = deps; } async flush() {} async add() { st.added = (st.added ?? 0) + 1; } async lastAt() { return null; } } },
     './workday': { setWorkdayClosedHandler() {}, shiftIdOf: () => null, workday: { state: { ended: [] }, expire: async () => false } },
   });
   return { st, mod, AppState };
@@ -143,4 +144,39 @@ test('a day ended while the service was starting leaves nothing running', async 
   assert.equal(st.starts, 0);
   assert.equal(st.watchers, 0);
   assert.equal(mod.getTrackSnapshot().mode, 'off');
+});
+
+test('a signed-out phone stops recording even when the app is closed (headless task)', async () => {
+  const { st, mod } = tracker();
+  await mod.startTracking('shift:a');
+  assert.equal(mod.getTrackSnapshot().mode, 'background');
+  st.presence = 'no';
+  const loc = { timestamp: Date.now(), coords: { latitude: 37.7, longitude: 67, accuracy: 5, speed: 0, heading: 0 } };
+  await st.task({ data: { locations: [loc] } });
+  assert.equal(mod.getTrackSnapshot().mode, 'off');
+  assert.equal(st.stops, 1);
+  assert.equal(st.added ?? 0, 0);
+});
+
+test('an unreadable keychain (unknown) does not stop recording', async () => {
+  const { st, mod } = tracker();
+  await mod.startTracking('shift:a');
+  st.presence = 'unknown';
+  const loc = { timestamp: Date.now(), coords: { latitude: 37.7, longitude: 67, accuracy: 5, speed: 0, heading: 0 } };
+  await st.task({ data: { locations: [loc] } });
+  assert.equal(mod.getTrackSnapshot().mode, 'background');
+  assert.equal(st.added, 1);
+});
+
+test('a rejected session does not block tracking of the next work day', async () => {
+  const { st, mod } = tracker();
+  await mod.startTracking('sess-1');
+  st.deps.onRejected('sess-1');
+  assert.equal(mod.isRejectedOwner('sess-1'), true);
+  assert.equal(mod.isRejectedOwner('shift:b'), false);
+  await mod.startTracking('shift:b');
+  const snap = mod.getTrackSnapshot();
+  assert.equal(snap.owner, 'shift:b');
+  assert.equal(snap.mode, 'background');
+  assert.equal(snap.rejected, false);
 });

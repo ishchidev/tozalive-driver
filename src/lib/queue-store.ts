@@ -52,6 +52,9 @@ function target(a: QueuedAction): string | null {
   return JSON.stringify([a.plate, p.mahallaServiceId ?? p.mahallaId ?? p.mahallaName, p.date]);
 }
 
+/** Vaqtinchalik xatoda amal shuncha vaqt navbatda kutadi (server ham faqat bugun/kecha belgisini qabul qiladi). */
+export const RETRY_WINDOW_MS = 24 * 60 * 60_000;
+
 function failureKind(error: unknown): 'pause' | 'retry' | 'permanent' {
   const status = (error as { response?: { status?: number } } | null)?.response?.status;
   if (!status || status === 401) return 'pause';
@@ -228,7 +231,10 @@ export class OfflineQueueStore {
             if (this.deps.active()) this.deps.settled(item);
             continue;
           }
-          if (kind === 'retry' && tries < 6) {
+          // Server vaqtincha ishlamasa (yangilanish, 502/503) amal "xato" ro'yxatiga
+          // tushmaydi: aks holda 1,5 daqiqalik uzilishdan keyin haydovchi qizil
+          // ogohlantirishni ko'rib, belgilarini o'chirib yuborishi mumkin edi.
+          if (kind === 'retry' && (tries < 6 || Date.now() - item.createdAt < RETRY_WINDOW_MS)) {
             await this.commit((state) => ({ ...state, queue: state.queue.map((a) => a.id === item.id ? { ...a, tries } : a) }));
             break;
           }

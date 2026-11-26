@@ -106,11 +106,11 @@ export function serviceHours(streetKm: number): number | null {
   return Math.max(0.5, Math.round((streetKm / SERVICE_KMH) * 2) / 2);
 }
 
-/** "08:32" — hozirgi vaqtga daqiqa qo'shib (qurilma vaqti). */
+/** "08:32" — hozirgi vaqtga daqiqa qo'shib (Toshkent vaqti, telefon mintaqasidan qat'i nazar). */
 export function clockAfter(minutes: number, now = Date.now()): string {
-  const d = new Date(now + minutes * 60000);
+  const d = new Date(now + minutes * 60000 + 5 * 60 * 60_000);
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
 
 /** lat/lng primitivlaridan barqaror (referens bo'yicha) nuqta — xarita

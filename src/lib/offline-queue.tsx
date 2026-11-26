@@ -50,7 +50,9 @@ export function OfflineQueueProvider({ children }: { children: React.ReactNode }
       newReportId: randomUUID,
       send: async (action, ctx) => {
         const token = await getToken();
-        if (!lifecycle.active || !token || userFromToken(token)?.id !== userId) throw new Error('Session changed');
+        // Faqat egasini solishtiramiz (muddatini emas): telefon soati oldinda bo'lsa yangi
+        // token ham "eskirgan" ko'rinib, navbat butunlay to'xtab qolardi. Muddatni server tekshiradi.
+        if (!lifecycle.active || !token || userFromToken(token, true)?.id !== userId) throw new Error('Session changed');
         if (action.kind === 'completion.mark') await markCompletion(action.payload, token);
         else if (action.kind === 'completion.undo') await undoCompletion(action.payload, token);
         else if (action.kind === 'report.create') await createReport(action.payload, token);

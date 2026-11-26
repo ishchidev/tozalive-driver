@@ -5,7 +5,7 @@ import { useAuth } from '@/lib/auth';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
 import { useActiveSession } from '@/lib/use-session';
 import type { LocationBlock } from '@/lib/use-my-location';
-import { flushTrackSoon, getTrackSnapshot, startTracking, stopTracking, subscribeTrack, type TrackSnapshot } from './tracker';
+import { flushTrackSoon, getTrackSnapshot, isRejectedOwner, startTracking, stopTracking, subscribeTrack, type TrackSnapshot } from './tracker';
 import { locationPermission } from '@/lib/location-permission';
 import { quickPosition } from '@/lib/quick-position';
 import { getWorkday, shiftOwner, subscribeWorkday, workday } from './workday';
@@ -47,6 +47,10 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
   const active = useActiveSession(vehicle?.plate ?? '');
   const snap = useSyncExternalStore(subscribeTrack, getTrackSnapshot, getTrackSnapshot);
   const [blocked, setBlocked] = useState<LocationBlock | null>(null);
+  const blockedRef = useRef(blocked);
+  useEffect(() => {
+    blockedRef.current = blocked;
+  }, [blocked]);
   const [canAsk, setCanAsk] = useState(true);
   const [attempt, setAttempt] = useState(0);
   /** Ruxsat oynasi shu ish uchun ko'rsatilgan: ilovaga qaytganda qayta so'ralmaydi. */
@@ -92,7 +96,9 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
         }
         if (!alive) return;
         setBlocked(null);
-        if (!getTrackSnapshot().rejected) await startTracking(sessionId);
+        // Faqat shu ega rad etilgan bo'lsa to'xtaymiz: avvalgi sessiya rad etilgani
+        // yangi ish kunini (yoki boshqa sessiyani) yozishni to'sib qo'ymasin.
+        if (!isRejectedOwner(sessionId)) await startTracking(sessionId);
       } catch {
         // Keyingi tekshiruvda qayta urinadi.
       }
@@ -116,11 +122,11 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
             Location.hasServicesEnabledAsync(),
           ]);
           const next: LocationBlock | null = perm.status !== 'granted' ? 'permission' : on ? null : 'off';
-          setBlocked((cur) => {
-            // Ruxsat qaytdi yoki fon xizmati hali boshlanmagan — qayta urinamiz.
-            if ((cur && !next) || (!next && getTrackSnapshot().mode === 'foreground')) setAttempt((n) => n + 1);
-            return next;
-          });
+          // Ruxsat qaytdi yoki fon xizmati hali boshlanmagan — qayta urinamiz.
+          // (Updater ichida boshqa setState chaqirilmaydi: React uni ikki marta ishga tushirishi mumkin.)
+          const cur = blockedRef.current;
+          if ((cur && !next) || (!next && getTrackSnapshot().mode === 'foreground')) setAttempt((n) => n + 1);
+          setBlocked(next);
         } catch {
           // Tekshirib bo'lmadi — holat o'zgarmaydi.
         }

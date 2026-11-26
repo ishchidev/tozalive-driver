@@ -18,11 +18,9 @@ import { getWorkday, workday } from '@/lib/tracking/workday';
 import { drv } from '@/theme/tokens';
 import { t, tf } from '@/lib/i18n';
 import { useAppearance } from '@/lib/appearance';
+import { tashkentHM } from '@/lib/format';
 
-const hhmm = (ms: number) => {
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
+const hhmm = tashkentHM;
 
 export function useWorkDay(sessionActive: boolean) {
   const track = useTracking();

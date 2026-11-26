@@ -5,6 +5,29 @@ export function fmtDistance(meters: number): string {
   return `${(meters / 1000).toFixed(2)} km`;
 }
 
+// ── Toshkent vaqti ───────────────────────────────────────────────────────────
+// Telefon soat mintaqasi ko'pincha noto'g'ri (qayta o'rnatilgach Moskva yoki UTC):
+// haydovchiga ko'rinadigan barcha vaqtlar Toshkent bo'yicha (UTC+5, yozgi vaqt yo'q).
+const TASHKENT_MS = 5 * 60 * 60_000;
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** "14:05" — Toshkent vaqti. */
+export function tashkentHM(ms: number): string {
+  const d = new Date(ms + TASHKENT_MS);
+  return `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+}
+
+/** "11.11" — Toshkent sanasi (kun.oy). */
+export function tashkentDM(ms: number): string {
+  const d = new Date(ms + TASHKENT_MS);
+  return `${pad2(d.getUTCDate())}.${pad2(d.getUTCMonth() + 1)}`;
+}
+
+/** Toshkent kuni ("2026-11-26") — "bugunmi" solishtirish uchun. */
+export function tashkentDay(ms: number): string {
+  return new Date(ms + TASHKENT_MS).toISOString().slice(0, 10);
+}
+
 export function fmtDuration(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   const m = Math.floor(s / 60);

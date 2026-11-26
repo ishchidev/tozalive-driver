@@ -20,6 +20,8 @@ export function QueueBanner({ stale, floating }: { stale?: boolean; floating?: b
   const [retried, setRetried] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [busy, setBusy] = useState(false);
+  // O'chirish ikki bosqichli: belgilar qaytarib bo'lmaydigan tarzda yo'qoladi.
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -85,18 +87,30 @@ export function QueueBanner({ stale, floating }: { stale?: boolean; floating?: b
       style={{ opacity: drop, transform: [{ translateY }], marginBottom: floating ? 0 : 12 }}
     >
       <View>{content}</View>
-      <Sheet open={sheet} onClose={() => setSheet(false)} icon="warning" tone="red" title={t.failedSheetTitle}>
+      <Sheet open={sheet} onClose={() => { setSheet(false); setConfirmDiscard(false); }} icon="warning" tone="red" title={t.failedSheetTitle}>
         <Text className="mt-2 text-center font-m600 text-[15px] leading-[22px] text-ink2">{t.failedSheetText}</Text>
+        {confirmDiscard ? (
+          <Text className="mt-3 text-center font-m700 text-[16px] leading-[22px] text-danger">
+            {tf('failedDiscardWarn', { n: failedCount })}
+          </Text>
+        ) : null}
         <View className="pt-4">
           <DButton label={t.retryFailedBtn} size="xl" icon="refresh" loading={busy} onPress={() => void retry()} />
           <View className="mt-2">
             <DButton
-              label={t.failedDiscardBtn}
+              label={confirmDiscard ? t.failedDiscardYes : t.failedDiscardBtn}
               variant="dangerOutline"
               size="lg"
               icon="trash-outline"
               disabled={busy}
-              onPress={() => void discardFailed()}
+              onPress={() => {
+                if (!confirmDiscard) {
+                  setConfirmDiscard(true);
+                  return;
+                }
+                setConfirmDiscard(false);
+                void discardFailed();
+              }}
             />
           </View>
         </View>

@@ -9,7 +9,7 @@ import React, {
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, refreshSession, setRefreshedHandler, setUnauthorizedHandler } from './api';
-import { clearToken, getRefreshToken, getToken, setRefreshToken, setToken } from './secure-token';
+import { clearToken, getRefreshToken, getToken, sessionPresence, setRefreshToken, setToken } from './secure-token';
 import { flushTrack, stopTracking } from './tracking/tracker';
 import { workday } from './tracking/workday';
 import { queryClient } from './query-client';
@@ -106,6 +106,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           userFromToken(token) ?? ((await getRefreshToken()) ? userFromToken(token, true) : null);
         if (restored) setUser(restored);
         else await clearToken();
+        if (!restored) await stopTracking().catch(() => {});
+      } else if ((await sessionPresence()) === 'no') {
+        // Ilova yopiq paytda hisobdan chiqarilgan: qolib ketgan fon GPS xizmati to'xtaydi.
+        await stopTracking().catch(() => {});
       }
       setReady(true);
     })();
@@ -140,7 +144,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const token = await getToken();
       if (!active) return;
       if (!token) {
-        await signOut();
+        // Xotirani o'qishdagi vaqtinchalik xato ish kunini yopib yubormasin.
+        if ((await sessionPresence()) === 'no') await signOut();
         return;
       }
       if (userFromToken(token)) return;

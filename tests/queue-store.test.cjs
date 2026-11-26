@@ -149,11 +149,20 @@ test('a live mark rejected by the server (not on site) returns its reason and is
   assert.equal(h.settled.length, 1);
 });
 
-test('retryable failures use bounded retries then visible dead letter', async () => {
+test('a server outage keeps actions queued; only a day-old one becomes a visible dead letter', async () => {
   const h = harness({ send: async () => { throw { response: { status: 503 } }; } });
   await h.store.enqueue(action());
-  for (let i = 0; i < 5; i++) await h.store.flush();
-  assert.equal(h.snapshot.failed[0].tries, 6);
+  for (let i = 0; i < 10; i++) await h.store.flush();
+  assert.equal(h.snapshot.failed.length, 0);
+  assert.equal(h.snapshot.queue[0].tries, 11);
+  const realNow = Date.now;
+  Date.now = () => realNow() + 25 * 60 * 60_000;
+  try {
+    await h.store.flush();
+  } finally {
+    Date.now = realNow;
+  }
+  assert.equal(h.snapshot.failed.length, 1);
   assert.equal(h.snapshot.queue.length, 0);
 });
 

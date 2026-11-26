@@ -62,6 +62,8 @@ export const en: Dict = {
   sigSearch: 'Finding where you are',
   sigSearchSub: 'Wait a little in an open place',
   startBusy: 'The last street is not saved. Save or delete it first.',
+  draftElsewhere: 'An unsaved street is left in another mahalla. Save or delete it first.',
+  openDraft: 'Open the street',
   startPermission: 'Let the app see your location, then tap again.',
   startOff: 'Location (GPS) is off on the phone. Turn it on and tap again.',
   startNetwork: 'No internet. You need internet to start.',
@@ -140,6 +142,8 @@ export const en: Dict = {
   failedSheetTitle: 'These marks were not sent',
   failedSheetText: 'They were not accepted. Try again. If it still fails, delete them and tell the dispatcher.',
   failedDiscardBtn: 'Delete',
+  failedDiscardWarn: '{n} marks will be deleted for good. They cannot be brought back.',
+  failedDiscardYes: 'Yes, delete for good',
   mapFailedTitle: 'Map did not open',
   mapFailedText: 'Check the internet and try again.',
 
@@ -317,6 +321,7 @@ export const en: Dict = {
   notSet: 'Not set',
   signOutConfirmTitle: 'Sign out?',
   signOutConfirmYes: 'Yes, sign out',
+  signOutEndsDay: 'Your work day will end too: the phone stops recording GPS.',
 
   // Holatlar
   // ── HAYDOVCHI ish sessiyasi (maket: DRV-02…DRV-18) ─────────────────────────

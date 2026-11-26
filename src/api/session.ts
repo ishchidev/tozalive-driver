@@ -211,13 +211,19 @@ export async function fetchLandfills(plate: string): Promise<Landfill[]> {
   return (res.data ?? []) as Landfill[];
 }
 
-/** Server xato matni (joriy tilda), bo'lmasa null. */
+/** Haydovchiga ko'rsatib bo'lmaydigan texnik matnlar (framework standart xabarlari,
+ *  validatsiya: "lat must be a number"). Ular o'rniga ekran o'z oddiy matnini chiqaradi. */
+const TECHNICAL = /^(internal server error|forbidden resource|unauthorized|bad request|not found|too many requests|throttlerexception|request failed|network error|timeout)|(must be|should not|must not|is not allowed|cannot (?:post|get|patch|delete))|exception|stack|sql|prisma/i;
+
+/** Server xato matni (joriy tilda), bo'lmasa null. Texnik (inglizcha, framework)
+ *  matnlar haydovchiga ko'rsatilmaydi — null qaytadi va ekran o'z matnini chiqaradi. */
 export function serverMessage(err: unknown): string | null {
   const data = (err as { response?: { data?: { message?: unknown } } } | null)?.response?.data;
-  const msg = data?.message;
-  if (typeof msg === 'string' && msg.trim()) return serverText(msg);
-  if (Array.isArray(msg) && typeof msg[0] === 'string') return serverText(msg[0]);
-  return null;
+  const raw = data?.message;
+  const msg = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof msg !== 'string' || !msg.trim()) return null;
+  if (TECHNICAL.test(msg.trim())) return null;
+  return serverText(msg);
 }
 
 export function httpStatus(err: unknown): number | undefined {

@@ -45,7 +45,7 @@ function StatCard({
       </View>
       <View className="flex-1">
         <Text className="text-[24px] font-black leading-7 text-ink">{value}</Text>
-        <Text className="text-[11px] font-semibold uppercase tracking-wide text-muted" numberOfLines={2}>
+        <Text className="text-[13px] font-semibold uppercase tracking-wide text-muted" numberOfLines={2}>
           {label}
         </Text>
       </View>
@@ -65,12 +65,12 @@ function TumanChip({
   return (
     <Pressable
       onPress={onPress}
-      className={`h-9 items-center justify-center rounded-pill border px-4 active:opacity-80 ${
+      className={`h-12 items-center justify-center rounded-pill border px-4 active:opacity-80 ${
         active ? 'border-primary bg-primary' : 'border-line bg-card'
       }`}
     >
       <Text
-        className={`text-[13px] font-bold ${active ? 'text-white' : 'text-body'}`}
+        className={`text-[14px] font-bold ${active ? 'text-white' : 'text-body'}`}
       >
         {label}
       </Text>
@@ -99,17 +99,17 @@ function MahallaRow({ item, onPress }: { item: Mahalla; onPress: () => void }) {
         <View className="mt-1 flex-row items-center">
           {item.tuman ? (
             <View className="mr-2 rounded-pill border border-line bg-canvas px-2 py-0.5">
-              <Text className="text-[11px] font-semibold text-body">{item.tuman}</Text>
+              <Text className="text-[13px] font-semibold text-body">{item.tuman}</Text>
             </View>
           ) : null}
-          <Text className="text-[12px] text-muted">
+          <Text className="text-[13px] text-muted">
             {item.streetCount} {t.streetsUnit}
           </Text>
         </View>
       </View>
       {has ? (
         <View className="mr-1.5 h-7 min-w-[28px] items-center justify-center rounded-pill bg-primarySoft px-2">
-          <Text className="text-[13px] font-extrabold text-primary">{item.streetCount}</Text>
+          <Text className="text-[14px] font-extrabold text-primary">{item.streetCount}</Text>
         </View>
       ) : null}
       <Ionicons name="chevron-forward" size={18} color={colors.muted} />
@@ -234,7 +234,7 @@ function MapperHomeScreen() {
               onPress={() => router.back()}
               accessibilityRole="button"
               accessibilityLabel={t.back}
-              className="mr-2 h-12 w-10 justify-center active:opacity-60"
+              className="mr-2 h-12 w-12 justify-center active:opacity-60"
             >
               <Ionicons name="chevron-back" size={26} color={colors.ink} />
             </Pressable>
@@ -250,7 +250,7 @@ function MapperHomeScreen() {
           )}
           <View className="flex-1">
             <Text
-              className="text-[12px] font-extrabold uppercase tracking-[2px] text-primary"
+              className="text-[13px] font-extrabold uppercase tracking-[2px] text-primary"
               numberOfLines={1}
               adjustsFontSizeToFit
             >
@@ -276,12 +276,12 @@ function MapperHomeScreen() {
             >
               <Ionicons name="add" size={width >= 420 ? 18 : 24} color={colors.white} />
               {/* Tor ekranda sarlavha siqilib qolmasin — faqat belgi. */}
-              {width >= 420 ? <Text className="ml-1 text-[13px] font-extrabold text-white">{t.addMahalla}</Text> : null}
+              {width >= 420 ? <Text className="ml-1 text-[14px] font-extrabold text-white">{t.addMahalla}</Text> : null}
             </Pressable>
           ) : (
             <View className="h-11 flex-row items-center rounded-pill border border-line bg-card px-3">
               <Ionicons name="eye-outline" size={15} color={colors.muted} />
-              <Text className="ml-1 text-[12px] font-bold text-muted">{t.viewOnly}</Text>
+              <Text className="ml-1 text-[13px] font-bold text-muted">{t.viewOnly}</Text>
             </View>
           )}
         </View>
@@ -337,10 +337,11 @@ function MapperHomeScreen() {
             <Ionicons name="cloud-offline-outline" size={28} color={colors.record} />
           </View>
           <Text className="text-center text-[15px] font-bold text-ink">{t.loadFailed}</Text>
-          <Text className="mt-1 text-center text-[13px] leading-5 text-muted">{t.loadFailedHint}</Text>
+          <Text className="mt-1 text-center text-[14px] leading-5 text-muted">{t.loadFailedHint}</Text>
           <Pressable
+            accessibilityRole="button"
             onPress={() => refetch()}
-            className="mt-5 flex-row items-center rounded-field bg-primary px-5 py-3 active:opacity-90"
+            className="mt-5 min-h-[52px] flex-row items-center rounded-field bg-primary px-5 py-3 active:opacity-90"
           >
             <Ionicons name="refresh" size={16} color={colors.white} />
             <Text className="ml-1.5 font-bold text-white">{t.retry}</Text>
@@ -354,7 +355,7 @@ function MapperHomeScreen() {
           refreshing={pull.refreshing}
           onRefresh={pull.onRefresh}
           ListHeaderComponent={
-            <Text className="mb-3 text-[13px] font-bold uppercase tracking-wider text-muted">
+            <Text className="mb-3 text-[14px] font-bold uppercase tracking-wider text-muted">
               {t.selectMahalla}
             </Text>
           }
@@ -364,7 +365,7 @@ function MapperHomeScreen() {
                 <Ionicons name="search" size={28} color={colors.primary} />
               </View>
               <Text className="text-[15px] font-bold text-ink">{t.noMahallas}</Text>
-              <Text className="mt-1 text-center text-[13px] leading-5 text-muted">
+              <Text className="mt-1 text-center text-[14px] leading-5 text-muted">
                 {t.noMahallasHint}
               </Text>
             </View>
@@ -383,18 +384,20 @@ function MapperHomeScreen() {
               </View>
               <View className="flex-1">
                 <Text className="text-[19px] font-black text-ink">{t.newMahalla}</Text>
-                <Text className="mt-0.5 text-[12px] text-muted">{t.newMahallaSub}</Text>
+                <Text className="mt-0.5 text-[13px] text-muted">{t.newMahallaSub}</Text>
               </View>
               <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.close}
                 onPress={() => setAddOpen(false)}
-                className="h-9 w-9 items-center justify-center rounded-full bg-canvas active:opacity-70"
+                className="h-12 w-12 items-center justify-center rounded-full bg-canvas active:opacity-70"
               >
                 <Ionicons name="close" size={20} color={colors.ink} />
               </Pressable>
             </View>
 
             {/* Name */}
-            <Text className="mb-1.5 text-[12px] font-semibold uppercase tracking-wider text-muted">
+            <Text className="mb-1.5 text-[13px] font-semibold uppercase tracking-wider text-muted">
               {t.mahallaNameLabel}
             </Text>
             <View className="mb-3 h-14 flex-row items-center rounded-field border border-line bg-canvas px-3.5">
@@ -411,7 +414,7 @@ function MapperHomeScreen() {
             </View>
 
             {/* Tuman */}
-            <Text className="mb-1.5 text-[12px] font-semibold uppercase tracking-wider text-muted">
+            <Text className="mb-1.5 text-[13px] font-semibold uppercase tracking-wider text-muted">
               {t.tumanLabel}
             </Text>
             <View className="mb-4 h-14 flex-row items-center rounded-field border border-line bg-canvas px-3.5">
@@ -439,7 +442,7 @@ function MapperHomeScreen() {
               </View>
               <View className="flex-1 pr-2">
                 <Text className="text-[14px] font-bold text-ink">{t.useCurrentLocation}</Text>
-                <Text className="mt-0.5 text-[12px] leading-4 text-muted">
+                <Text className="mt-0.5 text-[13px] leading-4 text-muted">
                   {locating ? t.gettingLocation : t.locationHelper}
                 </Text>
               </View>
@@ -453,7 +456,7 @@ function MapperHomeScreen() {
             {addError ? (
               <View className="mb-3 flex-row items-center rounded-field bg-recordSoft px-3 py-2.5">
                 <Ionicons name="alert-circle" size={16} color={colors.record} />
-                <Text className="ml-2 flex-1 text-[13px] font-medium text-record">{addError}</Text>
+                <Text className="ml-2 flex-1 text-[15px] font-medium text-record">{addError}</Text>
               </View>
             ) : null}
 

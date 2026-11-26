@@ -16,6 +16,7 @@ import { httpStatus, sendTrackPoints } from '@/api/session';
 import { sendShiftPoints } from '@/api/shift';
 import { t } from '@/lib/i18n';
 import { drv } from '@/theme/tokens';
+import { sessionPresence } from '@/lib/secure-token';
 import { TrackStore, type SendFailure, type TrackAck, type TrackFix } from './track-store';
 import { setWorkdayClosedHandler, shiftIdOf, workday } from './workday';
 
@@ -76,6 +77,21 @@ function failure(error: unknown, owner: string): SendFailure {
 const isUnsynced = (id: string) =>
   [workday.state.current, ...workday.state.ended].some((s) => s?.id === id && !s.synced);
 
+/** Boshqa hisobning hali serverga yetmagan ish kuni: bu login bilan uni yuborib
+ *  bo'lmaydi (404), lekin uning nuqtalari bu haydovchinikini to'sib qo'ymasin. */
+async function belongsToOtherUnsynced(owner: string): Promise<boolean> {
+  const id = shiftIdOf(owner);
+  if (!id) return false;
+  const day = [workday.state.current, ...workday.state.ended].find((s) => s?.id === id);
+  if (!day || day.synced) return false;
+  const me = await workday.currentUserId();
+  return !!me && day.userId !== me;
+}
+
+/** Server rad etgan egalar: shu ega uchun kuzatuv qayta boshlanmaydi. */
+const rejectedOwners = new Set<string>();
+export const isRejectedOwner = (owner: string) => rejectedOwners.has(owner);
+
 export const trackStore = new TrackStore({
   get: (k) => AsyncStorage.getItem(k),
   set: (k, v) => AsyncStorage.setItem(k, v),
@@ -85,6 +101,7 @@ export const trackStore = new TrackStore({
     return shiftId ? sendShiftPoints(shiftId, points) : sendTrackPoints(owner, points);
   },
   failure,
+  defer: belongsToOtherUnsynced,
   onAck: (owner, ack) => {
     const shiftId = shiftIdOf(owner);
     if (shiftId && ack.shiftClosed) {
@@ -96,6 +113,7 @@ export const trackStore = new TrackStore({
   onRejected: (owner) => {
     const shiftId = shiftIdOf(owner);
     if (shiftId) void workday.closedByServer(shiftId, 'handover');
+    rejectedOwners.add(owner);
     if (snapshot.owner === owner) patch({ rejected: true, ack: null });
     void stopTracking(owner);
   },
@@ -123,6 +141,12 @@ async function record(locations: Location.LocationObject[]) {
   // Ekransiz uyg'onganda xotira bo'sh — kimning izi ekanini diskdan o'qiymiz.
   const owner = snapshot.owner ?? (await AsyncStorage.getItem(SESSION_KEY).catch(() => null));
   if (!owner || !locations.length) return;
+  // Hisobdan chiqarilgan (bloklash, o'chirish, token bekor) — ilova yopiq bo'lsa ham
+  // GPS yozish shu yerda to'xtaydi: hisobsiz odamning joyi kuzatilmasin.
+  if ((await sessionPresence()) === 'no') {
+    await stopTracking();
+    return;
+  }
   // 16 soatlik ish kuni o'tdi: kuzatuv shu yerda to'xtaydi (ilova yopiq bo'lsa ham).
   if (shiftIdOf(owner) && (await workday.expire())) return;
   const fixes = locations.map(toFix).sort((a, b) => a.t - b.t);
@@ -275,10 +299,12 @@ export async function stopTracking(owner?: string): Promise<void> {
   if (owner && snapshot.owner && snapshot.owner !== owner) return;
   watcher?.remove();
   watcher = null;
-  await AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
-  // Avval egasi bo'shatiladi: hali boshlanayotgan xizmat buni ko'rib to'xtaydi.
+  // Avval egasi bo'shatiladi (kutishdan oldin): hali boshlanayotgan xizmat buni
+  // ko'rib to'xtaydi, kutish paytida boshlangan yangi ega esa o'chirib yuborilmaydi.
   patch({ mode: 'off', owner: null, lastFixAt: null });
-  if (canBackground) await stopBackground();
+  await AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
+  // Shu orada yangi ish kuni boshlangan bo'lsa, uning xizmati to'xtatilmaydi.
+  if (canBackground && snapshot.owner === null) await stopBackground();
   flushSoon(true);
 }
 

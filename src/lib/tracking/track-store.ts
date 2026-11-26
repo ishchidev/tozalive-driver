@@ -55,14 +55,22 @@ export function metersBetween(a: { lat: number; lng: number }, b: { lat: number;
   return Math.hypot(x, y) * R;
 }
 
+/** Telefon soatidan shuncha oldindagi vaqt — xato (GPS yoki soat), nuqta olinmaydi. */
+export const FUTURE_SLACK_MS = 5 * 60_000;
+
 /** Yangi nuqta saqlanadimi: siljidi, yoki 1 daqiqa o'tdi. */
-export function keepFix(fix: TrackFix, last: TrackFix | null): boolean {
+export function keepFix(fix: TrackFix, last: TrackFix | null, now: number = Date.now()): boolean {
   if (!Number.isFinite(fix.lat) || !Number.isFinite(fix.lng) || !Number.isFinite(fix.t)) return false;
+  // Kelajak vaqtli bitta nuqta `last` bo'lib qolsa, keyingi barcha nuqtalar
+  // "eski" deb tashlanardi (ish kunining qolgani yo'qolardi).
+  if (fix.t > now + FUTURE_SLACK_MS) return false;
   if (Math.abs(fix.lat) > 90 || Math.abs(fix.lng) > 180) return false;
   if (Math.abs(fix.lat) < 0.0001 && Math.abs(fix.lng) < 0.0001) return false;
   if (typeof fix.acc === 'number' && fix.acc > MAX_ACC_M) return false;
   if (!last) return true;
   const dt = fix.t - last.t;
+  // Soat orqaga to'g'rilangan (avto-vaqt): yangi vaqtdan davom etamiz.
+  if (dt < -FUTURE_SLACK_MS) return true;
   if (dt <= 0) return false;
   if (dt >= HEARTBEAT_MS) return true;
   // Titrash yo'l bo'lib yig'ilmasin: siljish aniqlikdan katta bo'lsin.
@@ -97,6 +105,9 @@ export interface TrackDeps {
   onAck?: (sessionId: string, ack: TrackAck) => void;
   /** Server sessiyani qabul qilmadi (yopilgan / boshqa hisobniki). */
   onRejected?: (sessionId: string) => void;
+  /** Bu egani hozir yuborib bo'lmaydi (masalan, boshqa hisobning hali serverga
+   *  yetmagan ish kuni): bo'laklari joyida qoladi, navbat esa keyingisiga o'tadi. */
+  defer?: (owner: string) => Promise<boolean>;
 }
 
 interface Index {
@@ -191,9 +202,21 @@ export class TrackStore {
   }
 
   private async drain(): Promise<void> {
+    const deferred = new Map<string, boolean>();
+    const isDeferred = async (owner: string) => {
+      if (!this.deps.defer) return false;
+      if (!deferred.has(owner)) deferred.set(owner, await this.deps.defer(owner).catch(() => false));
+      return deferred.get(owner) === true;
+    };
     for (;;) {
       const job = await this.exclusive(async () => {
-        const head = this.index.chunks[0];
+        let head: { s: string; n: number } | undefined;
+        for (const c of this.index.chunks) {
+          if (!(await isDeferred(c.s))) {
+            head = c;
+            break;
+          }
+        }
         if (!head) return null;
         // Ochiq bo'lak yuborilayotganda unga yozilmasin — yangisi boshlanadi.
         if (this.open?.n === head.n) {

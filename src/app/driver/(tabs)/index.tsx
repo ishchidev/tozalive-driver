@@ -659,7 +659,8 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
             onPress={() => {
               const target = undoStop;
               setUndoStop(null);
-              if (target) void toggle(target, false);
+              // Server rad etsa belgi qaytadi — sababini ham aytamiz (jim qaytmasin).
+              if (target) void toggle(target, false).then((why) => { if (why) showToast(why, 6000); });
             }}
           />
           <View className="mt-1.5">
