@@ -19,15 +19,17 @@ import {
   markVehicleRead,
   sendVehicleText,
   tashkentDate,
+  type ManagedVehicle,
   type VehicleInbox,
 } from '@/api/admin';
 import { INBOX_MESSAGE_MAX, isOpenTask, type DriverTask, type TaskKind } from '@/api/inbox';
 import { useAuth } from '@/lib/auth';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
 import { applyPoll, applySent, pollCursorOf } from '@/lib/chat-cursor';
-import { AppBar, Chip, DButton, StateView } from '@/components/drv';
+import { Chip, DButton, HazardBand, PillButton, PlateBadge, StateView } from '@/components/drv';
 import { MessageRow, TASK_KIND, TASK_STATUS } from '@/components/inbox-thread';
-import { Pills } from '@/components/admin-ui';
+import { Pills, Segmented } from '@/components/admin-ui';
+import { fmtVehicleType } from '@/lib/format';
 import { drv, drvShadow } from '@/theme/tokens';
 import { nameText, serverText, t, weekdayShort } from '@/lib/i18n';
 import { useAppearance } from '@/lib/appearance';
@@ -166,14 +168,17 @@ function TaskRow({ task, canEdit, onCancel, busy }: { task: DriverTask; canEdit:
         <View className="mr-3 h-10 w-10 items-center justify-center rounded-dsm" style={{ backgroundColor: drv.accentSoft }}>
           <Ionicons name={k.icon} size={20} color={drv.brandInk} />
         </View>
-        <View className="mr-2 flex-1">
-          <Text className="font-m700 text-[14px] uppercase text-brandInk">{t[k.label]}</Text>
+        {/* Holat belgisi tur yonida: sarlavha butun kenglikda, so'z o'rtasidan bo'linmaydi. */}
+        <View className="flex-1">
+          <View className="mb-0.5 flex-row flex-wrap items-center justify-between gap-1.5">
+            <Text className="font-m700 text-[14px] uppercase text-brandInk">{t[k.label]}</Text>
+            <Chip label={t[st.label]} tone={st.tone} small />
+          </View>
           <Text className="font-m800 text-[16px] leading-[21px] text-dink">{nameText(task.title)}</Text>
           {task.address ? <Text className="mt-0.5 font-m500 text-[14px] text-ink2">{nameText(task.address)}</Text> : null}
           {task.driverNote ? <Text className="mt-1 font-m600 text-[14px] text-ink2">“{nameText(task.driverNote)}”</Text> : null}
           <Text className="mt-1 font-m600 text-[14px] text-ink3">{task.taskDate}</Text>
         </View>
-        <Chip label={t[st.label]} tone={st.tone} small />
       </View>
       {canEdit && (isOpenTask(task) || task.status === 'declined') ? (
         <View className="mt-3">
@@ -271,23 +276,43 @@ export default function AdminVehicle() {
   }, [messages.length, tab, keyboard, toEnd]);
 
   const v = data?.vehicle;
+  // Haydovchi ismi va turi ro'yxatdan (bu sahifa so'rovi ularni qaytarmaydi).
+  const listed = qc.getQueryData<ManagedVehicle[]>(adminKeys.vehicles(''))?.find((x) => x.plate === plate);
+  const meta = [nameText(listed?.haydovchi), nameText(fmtVehicleType(listed?.turi)), nameText(v?.tuman ?? listed?.tuman)]
+    .filter(Boolean)
+    .join(' · ');
   const lastMine = [...messages].reverse().find((m) => m.author === 'dispatcher')?.id ?? null;
 
   return (
     <View className="flex-1 bg-dbg">
       <StatusBar style="light" />
-      <AppBar title={v?.raqam ?? plate} sub={v?.tuman ? nameText(v.tuman) : undefined} onBack={() => router.back()} />
-      <View className="w-full self-center px-4 pt-3" style={{ maxWidth: 760 }}>
-        <Pills
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'chat', label: t.adminTabChat },
-            { value: 'tasks', label: openCount ? `${t.adminTabTasks} (${openCount})` : t.adminTabTasks },
-            { value: 'plan', label: t.adminTabPlan },
-          ]}
-        />
+      <View className="bg-dark px-4 pb-4" style={{ paddingTop: insets.top + 12 }}>
+        <View className="w-full self-center" style={{ maxWidth: 728 }}>
+          <View className="flex-row items-center">
+            <PillButton iconOnly icon="chevron-back" label={t.back} tone="glass" onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin/vehicles'))} style={{ marginRight: 12 }} />
+            <View className="flex-1">
+              <PlateBadge plate={v?.raqam ?? listed?.raqam ?? plate} />
+              {meta ? (
+                <Text className="mt-1.5 font-m600 text-[14px] leading-[19px] text-white/75" numberOfLines={2}>
+                  {meta}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+          <View className="mt-4">
+            <Segmented
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: 'chat', label: t.adminTabChat },
+                { value: 'tasks', label: t.adminSegTasks, badge: openCount },
+                { value: 'plan', label: t.adminSegPlan },
+              ]}
+            />
+          </View>
+        </View>
       </View>
+      <HazardBand height={8} />
 
       <ScrollView
         ref={scroll}
@@ -347,24 +372,32 @@ export default function AdminVehicle() {
         ) : (schedule.data?.stops ?? []).length === 0 ? (
           <Text className="mt-4 text-center font-m500 text-[15px] text-ink2">{t.adminNoPlan}</Text>
         ) : (
-          (schedule.data?.stops ?? []).map((s) => (
-            <View key={s.id} className="mb-2 rounded-dmd border border-dline bg-surface p-3.5">
-              <Text className="font-m800 text-[16px] text-dink">{nameText(s.mahalla)}</Text>
-              <Text className="mt-0.5 font-m500 text-[13px] text-ink2">{nameText(s.tuman)}</Text>
-              <View className="mt-2 flex-row flex-wrap gap-1.5">
-                {DAYS.map((d) => {
-                  const on = s.serviceDays.includes(d);
-                  return (
-                    <View key={d} className="min-w-[38px] items-center rounded-dsm px-2 py-1" style={{ backgroundColor: on ? drv.brand : drv.graySoft }}>
-                      <Text className="font-m700 text-[13px]" style={{ color: on ? drv.white : drv.ink3 }}>
-                        {weekdayShort(d)}
-                      </Text>
-                    </View>
-                  );
-                })}
+          <View className="overflow-hidden rounded-dlg border border-dline bg-surface">
+            {(schedule.data?.stops ?? []).map((s, i) => (
+              <View key={s.id} className={`px-4 py-3.5 ${i ? 'border-t border-dline' : ''}`}>
+                <Text className="font-m800 text-[16px] leading-[21px] text-dink">{nameText(s.mahalla)}</Text>
+                {s.tuman ? <Text className="mt-0.5 font-m500 text-[14px] text-ink2">{nameText(s.tuman)}</Text> : null}
+                {/* Hafta kunlari: xizmat kuni to'ldirilgan, qolgani faqat chegarali. */}
+                <View className="mt-2.5 flex-row gap-1.5">
+                  {DAYS.map((d) => {
+                    const on = s.serviceDays.includes(d);
+                    return (
+                      <View
+                        key={d}
+                        accessibilityLabel={`${weekdayShort(d)}${on ? '' : ' —'}`}
+                        className={`h-9 flex-1 items-center justify-center rounded-dsm ${on ? '' : 'border border-dline'}`}
+                        style={on ? { backgroundColor: drv.brand } : undefined}
+                      >
+                        <Text className="font-m700 text-[13px]" style={{ color: on ? drv.white : drv.ink3 }}>
+                          {weekdayShort(d)}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
               </View>
-            </View>
-          ))
+            ))}
+          </View>
         )}
       </ScrollView>
 

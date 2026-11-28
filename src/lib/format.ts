@@ -80,7 +80,7 @@ const VEHICLE_TYPES: [RegExp, StringKey | null, string?][] = [
   [/ассенизатор/i, 'vehSewage'],
   [/мультилифт/i, 'vehMultilift'],
   [/муравей/i, 'vehMuravey'],
-  [/^damas$/i, null, 'Damas'],
+  [/^(damas|дамас)$/i, null, 'Damas'],
 ];
 
 export function fmtVehicleType(turi: string | null | undefined): string {

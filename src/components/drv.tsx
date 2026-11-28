@@ -172,11 +172,14 @@ export function PillButton({
   tone = 'light',
   onPress,
   style,
+  iconOnly = false,
 }: {
   icon: IconName;
   label: string;
   /** Ekran o'quvchi uchun to'liqroq izoh (bo'lmasa `label`). */
   hint?: string;
+  /** Tor ekranda faqat ikonka; `label` ekran o'quvchiga qoladi. */
+  iconOnly?: boolean;
   tone?: 'light' | 'glass' | 'plain';
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
@@ -190,13 +193,15 @@ export function PillButton({
       accessibilityLabel={hint ?? label}
       onPress={onPress}
       hitSlop={6}
-      className={`min-h-[48px] flex-row items-center rounded-full pl-3 pr-4 active:opacity-80 ${bg}`}
+      className={`min-h-[48px] flex-row items-center rounded-full active:opacity-80 ${iconOnly ? 'min-w-[48px] justify-center' : 'pl-3 pr-4'} ${bg}`}
       style={[tone === 'light' ? drvShadow.md : null, style]}
     >
       <Ionicons name={icon} size={22} color={fg} />
-      <Text className="ml-1.5 font-m700 text-[14px]" style={{ color: fg }} numberOfLines={1}>
+      {iconOnly ? null : (
+        <Text className="ml-1.5 font-m700 text-[14px]" style={{ color: fg }} numberOfLines={1}>
         {label}
       </Text>
+      )}
     </Pressable>
   );
 }

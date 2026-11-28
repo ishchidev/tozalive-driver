@@ -1,5 +1,5 @@
 import React, { useState, useSyncExternalStore } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { Redirect, router } from 'expo-router';
@@ -61,6 +61,8 @@ export default function Modules() {
 
   // Chiqishdan keyin (yoki ruxsat o'zgarsa) bu ekran bo'sh qolib ketmasin:
   // foydalanuvchi yo'q — kirish sahifasi; bitta rejim — bosh yo'naltiruvchi.
+  // 420 px dan tor ekranda yozuvli tugmalar logotipni yopib qo'yadi.
+  const narrow = useWindowDimensions().width < 420;
   if (!user) return <Redirect href="/login" />;
   if ([user.canDrive, user.canMap, user.canManage].filter(Boolean).length < 2) return <Redirect href="/" />;
 
@@ -70,9 +72,10 @@ export default function Modules() {
       <AppBar
         right={
           <View className="flex-row gap-2">
-            <PillButton tone="glass" icon="settings-outline" label={t.settingsTitle} onPress={() => router.push('/settings')} />
+            <PillButton tone="glass" iconOnly={narrow} icon="settings-outline" label={t.settingsTitle} onPress={() => router.push('/settings')} />
             <PillButton
               tone="glass"
+              iconOnly={narrow}
               icon="log-out-outline"
               label={t.signOut}
               onPress={() => {

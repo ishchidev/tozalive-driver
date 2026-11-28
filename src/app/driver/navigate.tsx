@@ -44,7 +44,7 @@ import {
 import { useRoadRoute } from '@/lib/use-road-route';
 import { fmtKm } from '@/lib/format';
 import { DEFAULT_CENTER, drv } from '@/theme/tokens';
-import { t, tf } from '@/lib/i18n';
+import { nameText, t, tf } from '@/lib/i18n';
 import { baseLang, getAppearance, useAppearance } from '@/lib/appearance';
 import { createAnnouncer } from '@/lib/nav-voice';
 import { sayCue, setVoiceEnabled, stopVoice, useVoiceEnabled } from '@/lib/nav-voice-player';
@@ -83,7 +83,7 @@ export default function NavigateToArea() {
   const { me, motion, blocked: gpsBlocked, fix: fixGps } = useMyLocation(focused, true);
 
   const boundary = useMemo(() => map.data?.mahalla.boundary ?? [], [map.data?.mahalla.boundary]);
-  const name = stop?.mahallaName ?? map.data?.mahalla.nomi ?? '';
+  const name = nameText(stop?.mahallaName ?? map.data?.mahalla.nomi ?? '');
 
   // Manzil: smena to'xtashi markazi → mahalla markazi → chegara o'rtasi.
   const fallback = ringsCenter(boundary);

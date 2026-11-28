@@ -15,7 +15,7 @@ import { isAxiosError } from 'axios';
 import { useAuth } from '@/lib/auth';
 import { BrandLogo, DButton, DField, gradient, HazardBand } from '@/components/drv';
 import { drv, fixed } from '@/theme/tokens';
-import { serverText, t } from '@/lib/i18n';
+import { serverText, t, tf } from '@/lib/i18n';
 import { formatUzPhone, phoneDigits } from '@/lib/phone';
 import { useAppearance } from '@/lib/appearance';
 import { LanguagePicker, LanguageWelcome } from '@/components/settings-controls';
@@ -151,7 +151,7 @@ export default function Login() {
                 setUsername(v);
                 setError(null);
               }}
-              placeholder={t.usernamePlaceholder}
+              placeholder={tf('usernamePlaceholder', { name: 'karimov' })}
               autoCapitalize="none"
               autoCorrect={false}
               autoComplete="username"

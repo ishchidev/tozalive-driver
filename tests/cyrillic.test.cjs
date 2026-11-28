@@ -34,6 +34,8 @@ test('placeholders, plates, acronyms and brand stay as they are', () => {
   assert.equal(toCyrillicUz('Yangi topshiriq: {n}'), 'Янги топшириқ: {n}');
   assert.equal(toCyrillicUz('{name} hududiga'), '{name} ҳудудига');
   assert.equal(toCyrillicUz('GPS signali'), 'GPS сигнали');
+  assert.equal(toCyrillicUz('Mashina GPS’i ishlayapti'), 'Машина GPS’и ишлаяпти');
+  assert.equal(toCyrillicUz("SMS'lar keldi"), "SMS'лар келди");
   assert.equal(toCyrillicUz('Mashina 75/786 LAA'), 'Машина 75/786 LAA');
   assert.equal(toCyrillicUz('Tozalive-Driver'), 'Tozalive-Driver');
   assert.equal(toCyrillicUz('Bahor MFY,'), 'Баҳор МФЙ,');
@@ -50,7 +52,7 @@ test('every uz string transliterates without losing its placeholders or leaving 
     const leftover = out
       .replace(/\{\w+\}/g, '')
       .split(/\s+/)
-      .filter((w) => /[a-z]/.test(w) && !/^(Tozalive|Google|Play|App|Store|iOS|Android|Wi-Fi)/i.test(w.replace(/^[^\p{L}]+/u, '')));
+      .filter((w) => /[a-z]/.test(w) && !/^(Tozalive|Google|Play|App|Store|iOS|Android|Wi-Fi|Excel|Telegram)/i.test(w.replace(/^[^\p{L}]+/u, '')));
     assert.deepEqual(leftover, [], `${key}: ${out}`);
   }
 });

@@ -74,13 +74,16 @@ function TaskCard({
           <View className="mr-3 h-12 w-12 items-center justify-center rounded-dsm" style={{ backgroundColor: fresh ? drv.warnSoft : drv.accentSoft }}>
             <Ionicons name={kind.icon} size={26} color={fresh ? drv.warnInk : drv.brandInk} />
           </View>
-          <View className="mr-2 flex-1">
-            <Text className="font-m700 text-[14px] uppercase" style={{ color: fresh ? drv.warnInk : drv.brandInk, letterSpacing: 0.5 }}>
-              {t[kind.label]}
-            </Text>
-            <Text className="mt-0.5 font-m800 text-[17px] leading-[21px] text-dink">{nameText(task.title)}</Text>
+          {/* Holat belgisi tur yonida: sarlavha butun kenglikda, so'z o'rtasidan bo'linmaydi. */}
+          <View className="flex-1">
+            <View className="flex-row flex-wrap items-center justify-between gap-1.5">
+              <Text className="font-m700 text-[14px] uppercase" style={{ color: fresh ? drv.warnInk : drv.brandInk, letterSpacing: 0.5 }}>
+                {t[kind.label]}
+              </Text>
+              <Chip label={t[st.label]} tone={st.tone} small />
+            </View>
+            <Text className="mt-1 font-m800 text-[17px] leading-[21px] text-dink">{nameText(task.title)}</Text>
           </View>
-          <Chip label={t[st.label]} tone={st.tone} small />
         </View>
         {task.address ? (
           <View className="mt-3 flex-row items-start">

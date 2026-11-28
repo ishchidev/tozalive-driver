@@ -9,7 +9,7 @@ import { useOfflineQueue } from '@/lib/offline-queue';
 import { prettyUzPhone } from '@/lib/phone';
 import { fmtPlate, fmtVehicle } from '@/lib/format';
 import { AppBar, DButton, DCard, ListItem, PlateBadge, Sheet } from '@/components/drv';
-import { t, tf } from '@/lib/i18n';
+import { nameText, t, tf } from '@/lib/i18n';
 import { useAppearance } from '@/lib/appearance';
 import { getWorkday, subscribeWorkday } from '@/lib/tracking/workday';
 
@@ -49,7 +49,7 @@ export default function DriverProfile() {
         <DCard className="mt-3 overflow-hidden">
           <ListItem flat icon="bus-outline" title={t.vehicleRow} sub={vehicleLine} />
           <ListItem flat icon="call-outline" title={t.phoneRow} sub={phone} />
-          <ListItem flat last icon="location-outline" title={t.districtRow} sub={vehicle?.tuman ?? t.notSet} />
+          <ListItem flat last icon="location-outline" title={t.districtRow} sub={vehicle?.tuman ? nameText(vehicle.tuman) : t.notSet} />
         </DCard>
 
         <View className="mt-3">
