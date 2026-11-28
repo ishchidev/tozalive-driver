@@ -124,6 +124,15 @@ export function roadProgress(route: RoadRoute, p: Pt): RoadProgress {
   };
 }
 
+/** Yo'ldan chiqdi: shuncha metr (GPS aniqligi yomon bo'lsa — ko'proq)… */
+export const OFF_ROUTE_MIN_M = 50;
+/** …va shuncha vaqt davomida (bitta sakragan GPS nuqtasi hisob emas). */
+export const OFF_ROUTE_CONFIRM_MS = 5_000;
+/** Shu masofadan uzoq bo'lsa — yo'ldan chiqqan. */
+export function offRouteLimit(accuracy: number | null): number {
+  return Math.max(OFF_ROUTE_MIN_M, (accuracy ?? 0) * 1.5);
+}
+
 /** Google Maps'dagidek: 100 km dan katta — butun, kichigi — bitta kasr. */
 export function fmtRoadKm(meters: number): string {
   const km = meters / 1000;

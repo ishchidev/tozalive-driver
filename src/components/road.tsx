@@ -45,7 +45,7 @@ const TURN: Record<TurnKind, { icon: IconName; label: string }> = {
   arrive: { icon: 'flag', get label() { return t.turnArrive; } },
 };
 
-const turnDistance = (m: number): string =>
+export const turnDistance = (m: number): string =>
   m >= 10_000 ? `${Math.round(m / 1000)} km` : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(m / 10) * 10)} m`;
 
 /** "500 m — Chapga buriling" */
@@ -63,10 +63,10 @@ export function TurnCard({ progress }: { progress: RoadProgress }) {
     >
       <Ionicons name={turn.icon} size={34} color={drv.white} />
       <View className="ml-3 flex-shrink">
-        <Text className="font-m800 text-[24px] leading-[29px] text-white" numberOfLines={1}>
+        <Text className="font-m800 text-[22px] leading-[27px] text-white" numberOfLines={1}>
           {dist}
         </Text>
-        <Text className="font-m700 text-[16px] leading-[21px] text-white" numberOfLines={2}>
+        <Text className="font-m700 text-[15px] leading-[20px] text-white" numberOfLines={2}>
           {turn.label}
         </Text>
       </View>

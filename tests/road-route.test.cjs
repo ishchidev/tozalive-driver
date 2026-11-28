@@ -13,7 +13,7 @@ const mod = new Module(filename, module);
 mod.filename = filename;
 mod.paths = module.paths;
 mod._compile(out.outputText, filename);
-const { parseRoutes, roadProgress, fmtRoadKm, turnKind } = mod.exports;
+const { parseRoutes, roadProgress, fmtRoadKm, turnKind, offRouteLimit, OFF_ROUTE_CONFIRM_MS } = mod.exports;
 
 // 10 km sharqqa (trassa, 10 daq), keyin 10 km shimolga (shahar, 30 daq).
 const LNG10 = 10000 / (111320 * Math.cos((37.5 * Math.PI) / 180));
@@ -53,6 +53,23 @@ test('leaving the road is measured in metres', () => {
   const p = roadProgress(route, { lat: 37.5 - 300 / 111320, lng: 67 + LNG10 / 2 });
   near(p.offM, 300, 2);
   near(p.leftM, 15000, 20);
+});
+
+test('wrong turn: 60 m off the road is off-route, 30 m (lane, GPS noise) is not', () => {
+  const off60 = roadProgress(route, { lat: 37.5 - 60 / 111320, lng: 67 + LNG10 / 2 });
+  const off30 = roadProgress(route, { lat: 37.5 - 30 / 111320, lng: 67 + LNG10 / 2 });
+  assert.ok(off60.offM > offRouteLimit(5));
+  assert.ok(off30.offM < offRouteLimit(5));
+  // Bitta noto'g'ri nuqta emas — 5 soniya davom etishi kerak.
+  assert.equal(OFF_ROUTE_CONFIRM_MS, 5000);
+});
+
+test('poor GPS accuracy widens the off-route limit', () => {
+  assert.equal(offRouteLimit(null), 50);
+  assert.equal(offRouteLimit(10), 50);
+  assert.equal(offRouteLimit(60), 90);
+  const off60 = roadProgress(route, { lat: 37.5 - 60 / 111320, lng: 67 + LNG10 / 2 });
+  assert.ok(off60.offM < offRouteLimit(60));
 });
 
 test('after the last turn the next thing is the arrival', () => {

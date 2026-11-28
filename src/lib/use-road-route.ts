@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { haversineKm, etaMinutes, roadKm, type Pt } from '@/lib/geo';
 import { fetchRoadRoutes } from '@/api/road';
-import { parseRoutes, roadProgress, type RoadProgress, type RoadRoute } from '@/lib/road-route';
+import { OFF_ROUTE_CONFIRM_MS, offRouteLimit, parseRoutes, roadProgress, type RoadProgress, type RoadRoute } from '@/lib/road-route';
 import { useAppearance } from '@/lib/appearance';
 import { t } from '@/lib/i18n';
 
-/** Yo'ldan shuncha chetga chiqsa yangi yo'l so'raladi. */
+/** Shundan uzoqda o'tilgan qism kesilmaydi (yo'l butunligicha chiziladi). */
 const OFF_ROUTE_M = 150;
 /** So'rovlar orasi: chetga chiqqanda / tirbandlikni yangilash / xatodan keyin. */
-const REROUTE_MS = 20_000;
+const REROUTE_MS = 8_000;
 const REFRESH_MS = 5 * 60_000;
 const RETRY_MS = 30_000;
 /** Kalit yo'llarga ochilmagan bo'lsa Google'dan qayta-qayta so'ralmaydi. */
@@ -40,6 +40,10 @@ export interface RoadInfo {
   traffic: boolean;
   loading: boolean;
   progress: RoadProgress | null;
+  /** Haydovchi yo'ldan chiqdi (yangi yo'l so'ralmoqda). */
+  off: boolean;
+  /** Ko'rsatilayotgan yo'l — o'zgarsa yangi marshrut. */
+  routeKey: string | null;
   map: RoadMapState | null;
   onRoutes: (id: string, data: unknown, error: string | null) => void;
   onSelect: (index: number) => void;
@@ -56,7 +60,13 @@ const samePt = (a: Pt | null, b: Pt | null) => !!a && !!b && a.lat === b.lat && 
 let seq = 0;
 
 /** Turgan joydan manzilgacha haqiqiy yo'l; yo'l topilmasa — taxmin. */
-export function useRoadRoute(origin: Pt | null, dest: Pt | null, enabled: boolean): RoadInfo {
+export function useRoadRoute(
+  origin: Pt | null,
+  dest: Pt | null,
+  enabled: boolean,
+  /** Telefon GPS aniqligi, metr. */
+  accuracy: number | null = null,
+): RoadInfo {
   useAppearance();
   const [request, setRequest] = useState<(RoadRequest & { at: number }) | null>(null);
   const [result, setResult] = useState<{ id: string; error: string | null; at: number } | null>(null);
@@ -71,6 +81,19 @@ export function useRoadRoute(origin: Pt | null, dest: Pt | null, enabled: boolea
   const progress = useMemo(() => (enabled && route && origin ? roadProgress(route, origin) : null), [enabled, route, origin]);
   const offM = progress?.offM ?? 0;
 
+  // Yo'ldan chiqish: chegara GPS aniqligiga qarab, bir necha soniya davom etsa.
+  const offNow = !!progress && offM > offRouteLimit(accuracy);
+  const [offLasted, setOffLasted] = useState(false);
+  useEffect(() => {
+    if (!offNow) return undefined;
+    const timer = setTimeout(() => setOffLasted(true), OFF_ROUTE_CONFIRM_MS);
+    return () => {
+      clearTimeout(timer);
+      setOffLasted(false);
+    };
+  }, [offNow]);
+  const off = offNow && offLasted;
+
   useEffect(() => {
     if (!enabled || !origin || !dest) return undefined;
     const ask = () => {
@@ -84,7 +107,7 @@ export function useRoadRoute(origin: Pt | null, dest: Pt | null, enabled: boolea
         } else if (answer.error) {
           if (now - answer.at < RETRY_MS) return;
         } else {
-          const strayed = offM > OFF_ROUTE_M && age > REROUTE_MS && moved > 0.05;
+          const strayed = off && age > REROUTE_MS && moved > 0.03;
           if (!strayed && !(age > REFRESH_MS && moved > 0.5)) return;
         }
       }
@@ -92,12 +115,12 @@ export function useRoadRoute(origin: Pt | null, dest: Pt | null, enabled: boolea
       setRequest({ id: `r${seq}`, from: origin, to: dest, at: now, engine: googleDenied ? 'server' : 'google' });
     };
     const first = setTimeout(ask, 0);
-    const timer = setInterval(ask, 10_000);
+    const timer = setInterval(ask, 2_000);
     return () => {
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, [enabled, origin, dest, live, answer, request, offM]);
+  }, [enabled, origin, dest, live, answer, request, off]);
 
   const onRoutes = useCallback(
     (id: string, data: unknown, error: string | null) => {
@@ -161,6 +184,8 @@ export function useRoadRoute(origin: Pt | null, dest: Pt | null, enabled: boolea
     traffic: shown?.engine === 'google',
     loading: enabled && !!origin && !!dest && !progress && !answer?.error,
     progress,
+    off: enabled && off,
+    routeKey: shown && route ? `${shown.id}:${selected}` : null,
     map,
     onRoutes,
     onSelect: setSelected,

@@ -25,6 +25,8 @@ export interface MapSessionStreet {
   id: string;
   path: LngLat[];
   done: boolean;
+  /** Ovozli yo'l ko'rsatish: keyingi (sariq) yoki qolib ketgan (to'q sariq) ko'cha. */
+  mark?: 'next' | 'skipped' | null;
 }
 
 interface Props {
@@ -484,8 +486,11 @@ function buildHtml(center: LatLng): string {
         var path = clean(st.path);
         if (path.length < 2) return;
         seen[st.id] = true;
-        // Qolgan — oq, bajarilgan — yashil; ikkalasi ham to'q hoshiyada (surat ustida ajralsin).
-        var color = st.done ? '#22E584' : '#FFFFFF', casing = st.done ? '#053B21' : '#14241C';
+        // Qolgan — oq, bajarilgan — yashil; keyingisi — sariq, qolib ketgani — to'q sariq;
+        // hammasi to'q hoshiyada (surat ustida ajralsin).
+        var mark = st.done ? null : st.mark;
+        var color = st.done ? '#22E584' : mark === 'next' ? '#FFD400' : mark === 'skipped' ? '#FF7A1A' : '#FFFFFF';
+        var casing = st.done ? '#053B21' : mark ? '#2B1A00' : '#14241C';
         var e = streetMap[st.id];
         if (!e){
           e = {
@@ -501,8 +506,8 @@ function buildHtml(center: LatLng): string {
         } else {
           e.casing.setPath(path); e.line.setPath(path); e.hit.setPath(path);
         }
-        e.casing.setOptions({ strokeColor: casing, strokeWeight: st.done ? 11 : 8 });
-        e.line.setOptions({ strokeColor: color, strokeWeight: st.done ? 7 : 4.5 });
+        e.casing.setOptions({ strokeColor: casing, strokeWeight: st.done || mark ? 11 : 8, zIndex: mark ? 6 : 3 });
+        e.line.setOptions({ strokeColor: color, strokeWeight: st.done || mark ? 7 : 4.5, zIndex: mark ? 7 : 4 });
       });
       Object.keys(streetMap).forEach(function(id){
         if (seen[id]) return;
@@ -698,7 +703,7 @@ export function MapCanvas({
       follow: !!follow,
       vehicle: vehicle ? { lat: vehicle.latitude, lng: vehicle.longitude } : null,
       me: me ? { lat: me.latitude, lng: me.longitude } : null,
-      streets: (streets ?? []).map((st) => ({ id: st.id, done: st.done, path: toMapPoints(smoothStreet(st.path)) })),
+      streets: (streets ?? []).map((st) => ({ id: st.id, done: st.done, mark: st.mark ?? null, path: toMapPoints(smoothStreet(st.path)) })),
       tappable: !!onStreetPress,
       target: target ?? null,
       route: route ?? null,
@@ -808,10 +813,10 @@ export function MapCanvas({
   const failedView = failed ? (
     <View accessibilityRole="alert" className="absolute inset-0 items-center justify-center bg-canvas px-8">
       <Ionicons name="cloud-offline-outline" size={44} color={drv.ink2} />
-      <Text className="mt-3 text-center font-m800 text-[20px]" style={{ color: drv.ink }}>
+      <Text className="mt-3 text-center font-m800 text-[19px]" style={{ color: drv.ink }}>
         {t.mapFailedTitle}
       </Text>
-      <Text className="mt-1.5 text-center font-m600 text-[15px] leading-[22px]" style={{ color: drv.ink2 }}>
+      <Text className="mt-1.5 text-center font-m600 text-[14px] leading-[20px]" style={{ color: drv.ink2 }}>
         {t.mapFailedText}
       </Text>
       <Pressable
@@ -822,7 +827,7 @@ export function MapCanvas({
         style={{ backgroundColor: drv.brand }}
       >
         <Ionicons name="refresh" size={22} color="#FFFFFF" />
-        <Text className="ml-2.5 font-m800 text-[17px] text-white">{t.retry}</Text>
+        <Text className="ml-2.5 font-m800 text-[16px] text-white">{t.retry}</Text>
       </Pressable>
     </View>
   ) : null;
@@ -875,10 +880,10 @@ export function MapCanvas({
     return (
       <View className="flex-1 items-center justify-center bg-canvas px-8">
         {/* Sozlash xatosi (EXPO_PUBLIC_GOOGLE_MAPS_API_KEY yo'q) — haydovchiga oddiy tilda. */}
-        <Text className="text-center font-m700 text-[17px]" style={{ color: drv.ink }}>
+        <Text className="text-center font-m700 text-[16px]" style={{ color: drv.ink }}>
           {t.mapFailedTitle}
         </Text>
-        <Text className="mt-1.5 text-center font-m600 text-[15px] leading-[22px]" style={{ color: drv.ink2 }}>
+        <Text className="mt-1.5 text-center font-m600 text-[14px] leading-[20px]" style={{ color: drv.ink2 }}>
           {t.mapNotSetUp}
         </Text>
       </View>
@@ -899,7 +904,7 @@ export function MapCanvas({
         {!ready && !failed && (
           <View className="absolute inset-0 items-center justify-center bg-canvas" pointerEvents="none">
             <ActivityIndicator color={colors.primary} />
-            <Text className="mt-2 font-m600 text-[15px] text-muted">{t.mapLoading}</Text>
+            <Text className="mt-2 font-m600 text-[14px] text-muted">{t.mapLoading}</Text>
           </View>
         )}
         {failedView}
@@ -927,7 +932,7 @@ export function MapCanvas({
       {!ready && !failed && (
         <View className="absolute inset-0 items-center justify-center bg-canvas">
           <ActivityIndicator color={colors.primary} />
-          <Text className="mt-2 font-m600 text-[15px] text-muted">{t.mapLoading}</Text>
+          <Text className="mt-2 font-m600 text-[14px] text-muted">{t.mapLoading}</Text>
         </View>
       )}
       {failedView}
