@@ -125,7 +125,7 @@ export function Pills<T extends string>({
               Haptics.selectionAsync().catch(() => {});
               onChange(o.value);
             }}
-            className={`min-h-[40px] justify-center rounded-pill border px-3.5 ${on ? 'border-brandInk bg-accentSoft' : 'border-dline bg-surface active:bg-pressed'}`}
+            className={`min-h-[48px] justify-center rounded-pill border px-3.5 ${on ? 'border-brandInk bg-accentSoft' : 'border-dline bg-surface active:bg-pressed'}`}
           >
             <Text className={`font-m700 text-[14px] ${on ? 'text-accentInk' : 'text-ink2'}`}>{o.label}</Text>
           </Pressable>

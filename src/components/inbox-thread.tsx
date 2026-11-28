@@ -50,7 +50,7 @@ export function ImageBubble({ plate, id, scope = 'driver', onOpen }: { plate: st
       <Image source={src} resizeMode="cover" style={{ width: 240, height: 180, borderRadius: 12 }} accessibilityIgnoresInvertColors />
       <View className="absolute bottom-2 right-2 flex-row items-center rounded-pill px-2.5 py-1" style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}>
         <Ionicons name="expand" size={14} color="#fff" />
-        <Text className="ml-1 font-m700 text-[12px] text-white">{t.inboxTapToOpen}</Text>
+        <Text className="ml-1 font-m700 text-[14px] text-white">{t.inboxTapToOpen}</Text>
       </View>
     </Pressable>
   );
@@ -110,7 +110,7 @@ export function MessageRow({
           </Text>
         ) : null}
       </View>
-      {status ? <Text className="mt-1 px-1 font-m700 text-[13px] text-ink3">{status}</Text> : null}
+      {status ? <Text className="mt-1 px-1 font-m700 text-[14px] text-ink3">{status}</Text> : null}
     </View>
   );
 }

@@ -39,6 +39,8 @@ export const uz = {
   newMahallaSub: 'Xizmat hududini ro‘yxatga qo‘shing',
   mahallaNameLabel: 'Mahalla nomi',
   tumanLabel: 'Tuman (ixtiyoriy)',
+  mahallaNamePlaceholder: 'Masalan: Yoshlik MFY',
+  tumanPlaceholder: 'Masalan: Sherobod tumani',
   useCurrentLocation: 'Joriy joylashuvni markaz qilish',
   locationHelper: 'Xarita shu nuqtaga markazlanadi',
   gettingLocation: 'Joylashuv aniqlanmoqda...',

@@ -11,6 +11,8 @@ const OFF_ROUTE_M = 150;
 const REROUTE_MS = 8_000;
 const REFRESH_MS = 5 * 60_000;
 const RETRY_MS = 30_000;
+/** Google so'roviga shuncha kutiladi, keyin server hisoblaydi. */
+export const GOOGLE_WAIT_MS = 10_000;
 /** Kalit yo'llarga ochilmagan bo'lsa Google'dan qayta-qayta so'ralmaydi. */
 let googleDenied = false;
 
@@ -138,6 +140,17 @@ export function useRoadRoute(
     },
     [request],
   );
+
+  // Google (xarita sahifasi) javob bermasa — xatodagidek serverga o'tiladi,
+  // aks holda masofa/vaqt abadiy to'g'ri chiziq taxmini bo'lib qolardi.
+  const pendingGoogle = !!request && request.engine === 'google' && result?.id !== request.id;
+  useEffect(() => {
+    if (!pendingGoogle || !request) return undefined;
+    const timer = setTimeout(() => {
+      setRequest((cur) => (cur && cur.id === request.id && cur.engine === 'google' ? { ...cur, engine: 'server' } : cur));
+    }, GOOGLE_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [pendingGoogle, request]);
 
   useEffect(() => {
     if (!request || request.engine !== 'server') return undefined;

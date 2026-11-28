@@ -14,6 +14,11 @@ import { getWorkday } from '@/lib/tracking/workday';
 import { drv } from '@/theme/tokens';
 import { t } from '@/lib/i18n';
 
+/** Hisob shu ilova ichida haqiqatan o'chirilgandagina true. Manzil parametri
+ *  (`?done=1`) yetarli emas — chetdan kelgan havola soxta "o'chirildi" ekranini
+ *  ko'rsatmasin. Ildiz qayta qurilganda ham saqlanishi uchun modul darajasida. */
+let deletedHere = false;
+
 function Line({ icon, color, text }: { icon: 'close-circle' | 'checkmark-circle'; color: string; text: string }) {
   return (
     <View className="mt-2.5 flex-row items-start">
@@ -37,7 +42,7 @@ export default function DeleteAccount() {
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   // Manzilda turadi: hisob o'chgach ildiz qayta quriladi va ekran holati yo'qoladi.
-  const done = useLocalSearchParams<{ done?: string }>().done === '1';
+  const done = useLocalSearchParams<{ done?: string }>().done === '1' && deletedHere;
 
   if (done) {
     return (
@@ -50,7 +55,10 @@ export default function DeleteAccount() {
           </Text>
           <Text className="mt-2 text-center font-m600 text-[15px] leading-[21px] text-ink2">{t.deletedSub}</Text>
           <View className="mt-7 w-full">
-            <DButton label={t.regBackToLogin} size="xl" onPress={() => router.replace('/login')} />
+            <DButton label={t.regBackToLogin} size="xl" onPress={() => {
+                deletedHere = false;
+                router.replace('/login');
+              }} />
           </View>
         </View>
       </View>
@@ -66,6 +74,7 @@ export default function DeleteAccount() {
       await deleteDriverAccount(password);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setAsk(false);
+      deletedHere = true;
       router.setParams({ done: '1' });
       await forgetAccount();
     } catch (err) {

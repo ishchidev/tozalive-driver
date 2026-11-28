@@ -3,6 +3,7 @@
 // bo'lmasa ham ishlaydi). Ruscha/inglizcha — telefonning o'z sintezatori.
 // Native modul bo'lmagan eski build'da jim qoladi, ilova yiqilmaydi.
 import { useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { cueId, cueText, type Cue, type VoiceLang } from '@/lib/nav-voice';
 import { UZ_CLIPS } from '@/lib/nav-voice-clips';
@@ -76,7 +77,40 @@ const SPEECH_LANG: Record<VoiceLang, string> = { uz: 'uz-UZ', ru: 'ru-RU', en: '
 let current: { player: Player | null; done: () => void } | null = null;
 let pending: { cue: Cue; lang: VoiceLang } | null = null;
 
+/** Bo'lak tugaganini bildirmasa (uzilish, xato) — ko'pi bilan shuncha kutiladi. */
+export const VOICE_SAFETY_CAP_MS = 10_000;
+/** Davomiyligi noma'lum bo'lak/gap uchun. */
+export const VOICE_SAFETY_FALLBACK_MS = 8_000;
+/** Xavfsizlik taymeri: davomiylik + 2 s, ko'pi bilan 10 s. */
+export function clipSafetyMs(durationSec?: number | null): number {
+  if (!durationSec || !Number.isFinite(durationSec) || durationSec <= 0) return VOICE_SAFETY_FALLBACK_MS;
+  return Math.min(Math.round(durationSec * 1000) + 2000, VOICE_SAFETY_CAP_MS);
+}
+
+let safety: ReturnType<typeof setTimeout> | null = null;
+function clearSafety() {
+  if (safety) clearTimeout(safety);
+  safety = null;
+}
+/** `owner` hali o'ynayotgan bo'lsa, `ms` dan keyin majburan tugatiladi. */
+function armSafety(owner: NonNullable<typeof current>, ms: number) {
+  clearSafety();
+  safety = setTimeout(() => {
+    safety = null;
+    if (current === owner) {
+      try {
+        if (owner.player) owner.player.pause();
+        else speechMod()?.stop().catch(() => {});
+      } catch {
+        // e'tiborsiz
+      }
+      finish();
+    }
+  }, ms);
+}
+
 function finish() {
+  clearSafety();
   const was = current;
   current = null;
   try {
@@ -95,16 +129,30 @@ function play(cue: Cue, lang: VoiceLang) {
   if (a && clip != null) {
     try {
       const player = a.createAudioPlayer(clip);
-      current = { player, done: finish };
+      const me = { player, done: finish };
+      current = me;
+      armSafety(me, clipSafetyMs(null));
+      let loaded = false;
+      let timed = false;
       const sub = player.addListener('playbackStatusUpdate', (st) => {
-        if (st.didJustFinish) {
+        if (st.isLoaded) loaded = true;
+        // Yuklangandan keyin bo'shatildi yoki xato — tugagan deb hisoblanadi
+        // (aks holda pleer abadiy "band" qolib, keyingi gaplar tashlanardi).
+        const broken = !!st.error || (loaded && st.isLoaded === false && !st.isBuffering);
+        if (st.didJustFinish || broken) {
           sub.remove();
-          if (current?.player === player) finish();
+          if (current === me) finish();
+          return;
+        }
+        if (!timed && st.duration > 0 && current === me) {
+          timed = true;
+          armSafety(me, clipSafetyMs(st.duration));
         }
       });
       player.play();
       return;
     } catch {
+      clearSafety();
       current = null;
     }
   }
@@ -115,10 +163,13 @@ function play(cue: Cue, lang: VoiceLang) {
   const end = () => {
     if (current === me) finish();
   };
+  // TTS javob bermasa (onDone/onStopped/onError kelmasa) ham navbat qotib qolmaydi.
+  armSafety(me, VOICE_SAFETY_CAP_MS);
   s.speak(cueText(cue, lang), { language: SPEECH_LANG[lang], rate: 0.95, onDone: end, onStopped: end, onError: end });
 }
 
 export function stopVoice() {
+  clearSafety();
   pending = null;
   const was = current;
   current = null;
@@ -129,6 +180,16 @@ export function stopVoice() {
     // e'tiborsiz
   }
   if (!was?.player) speechMod()?.stop().catch(() => {});
+}
+
+// Ilova fonga o'tdi — gap to'xtatiladi (fonda o'ynash yo'q; tugash xabari
+// kelmay pleer "band" qolmasin).
+try {
+  AppState.addEventListener('change', (state) => {
+    if (state === 'background') stopVoice();
+  });
+} catch {
+  // AppState yo'q muhit (test)
 }
 
 /** Gapni aytadi (ovoz o'chirilgan bo'lsa — jim). */

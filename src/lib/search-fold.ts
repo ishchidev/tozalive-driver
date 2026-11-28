@@ -30,9 +30,14 @@ function looseFold(input: unknown): string {
 
 function toLatin(input: unknown): string {
   let latin = "";
-  for (const ch of String(input ?? "").toLowerCase()) latin += CYR_TO_LAT[ch] ?? ch;
+  for (const ch of String(input ?? "").toLowerCase().normalize("NFC")) {
+    latin += CYR_TO_LAT[ch] ?? NEW_LATIN[ch] ?? ch;
+  }
   return latin;
 }
+
+// The new Uzbek Latin alphabet folded to the old spelling: "yashil" ↔ "Yaşil".
+const NEW_LATIN: Record<string, string> = { ş: "sh", ç: "ch", ō: "o'", ḡ: "g'", ğ: "g'" };
 
 function finishFold(latin: string): string {
   return latin

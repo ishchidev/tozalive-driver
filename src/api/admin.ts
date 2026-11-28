@@ -68,6 +68,8 @@ export interface NewTask {
   address?: string;
   note?: string;
   taskDate: string;
+  /** Bir xil forma qayta yuborilganda bir xil qoladi (takroriy topshiriqqa qarshi). */
+  clientRequestId?: string;
 }
 
 export const adminKeys = {

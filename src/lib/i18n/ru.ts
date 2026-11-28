@@ -41,6 +41,8 @@ export const ru: Dict = {
   newMahallaSub: 'Добавьте участок обслуживания в список',
   mahallaNameLabel: 'Название махалли',
   tumanLabel: 'Район (необязательно)',
+  mahallaNamePlaceholder: 'Например: махалля Ёшлик',
+  tumanPlaceholder: 'Например: Шерабадский район',
   useCurrentLocation: 'Центр там, где я сейчас',
   locationHelper: 'Карта откроется в этой точке',
   gettingLocation: 'Определяем место...',

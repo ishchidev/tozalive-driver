@@ -25,7 +25,8 @@ import {
 import { useAuth } from '@/lib/auth';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
-import { INBOX_SCREEN_POLL_MS, mergeInboxMessages, useInbox } from '@/lib/use-inbox';
+import { INBOX_SCREEN_POLL_MS, useInbox } from '@/lib/use-inbox';
+import { applySent } from '@/lib/chat-cursor';
 import { AppBar, Chip, DButton, DCard, StateView } from '@/components/drv';
 import { MessageRow, TASK_KIND, TASK_STATUS } from '@/components/inbox-thread';
 import { Pulse } from '@/components/pulse';
@@ -65,16 +66,16 @@ function TaskCard({
   }, [task.status]);
   return (
     <View
-      className="mb-3 overflow-hidden rounded-dlg border bg-surface"
-      style={[drvShadow.sm, { borderColor: fresh ? drv.warn : drv.line, borderWidth: fresh ? 2 : 1, opacity: open ? 1 : 0.75 }]}
+      className={`mb-3 overflow-hidden rounded-dlg border ${open ? 'bg-surface' : 'bg-graySoft'}`}
+      style={[open ? drvShadow.sm : null, { borderColor: fresh ? drv.warn : drv.line, borderWidth: fresh ? 2 : 1 }]}
     >
       <View className="px-4 pb-4 pt-3.5">
         <View className="flex-row items-start">
-          <View className="mr-3 h-12 w-12 items-center justify-center rounded-xl" style={{ backgroundColor: fresh ? drv.warnSoft : drv.accentSoft }}>
+          <View className="mr-3 h-12 w-12 items-center justify-center rounded-dsm" style={{ backgroundColor: fresh ? drv.warnSoft : drv.accentSoft }}>
             <Ionicons name={kind.icon} size={26} color={fresh ? drv.warnInk : drv.brandInk} />
           </View>
           <View className="mr-2 flex-1">
-            <Text className="font-m700 text-[13px] uppercase" style={{ color: fresh ? drv.warnInk : drv.brandInk, letterSpacing: 0.5 }}>
+            <Text className="font-m700 text-[14px] uppercase" style={{ color: fresh ? drv.warnInk : drv.brandInk, letterSpacing: 0.5 }}>
               {t[kind.label]}
             </Text>
             <Text className="mt-0.5 font-m800 text-[17px] leading-[21px] text-dink">{nameText(task.title)}</Text>
@@ -88,7 +89,7 @@ function TaskCard({
           </View>
         ) : null}
         {task.note ? <Text className="mt-2 font-m500 text-[15px] leading-[21px] text-ink2">{nameText(task.note)}</Text> : null}
-        <Text className="mt-2 font-m600 text-[13px] text-ink3">
+        <Text className="mt-2 font-m600 text-[14px] text-ink3">
           {task.taskDate}
           {task.createdBy ? ` · ${task.createdBy}` : ''}
         </Text>
@@ -183,10 +184,15 @@ export default function InboxScreen() {
   }, [canEdit, data, plate, qc, key]);
 
   // Topshiriq holati.
-  const [busyTask, setBusyTask] = useState<string | null>(null);
+  // Bir nechta topshiriq bir vaqtda: biri tugashi boshqasining tugmasini
+  // ochib yubormaydi; ref — tez ikki bosish ikki marta yubormaydi.
+  const busyRef = useRef(new Set<string>());
+  const [busyTasks, setBusyTasks] = useState<ReadonlySet<string>>(new Set());
   const onStatus = useCallback(
     async (task: DriverTask, status: DriverTaskStatus) => {
-      setBusyTask(task.id);
+      if (busyRef.current.has(task.id)) return;
+      busyRef.current.add(task.id);
+      setBusyTasks(new Set(busyRef.current));
       setError(null);
       try {
         const next = await setTaskStatus(plate, task.id, status);
@@ -200,7 +206,8 @@ export default function InboxScreen() {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
         void inbox.refetch();
       } finally {
-        setBusyTask(null);
+        busyRef.current.delete(task.id);
+        setBusyTasks(new Set(busyRef.current));
       }
     },
     [plate, qc, key, inbox],
@@ -214,11 +221,12 @@ export default function InboxScreen() {
       setPending((list) => list.map((p) => (p.clientRequestId === item.clientRequestId ? { ...p, failed: false } : p)));
       try {
         const msg = await sendInboxText(plate, item.body, item.clientRequestId);
-        qc.setQueryData<DriverInbox>(key, (prev) =>
-          prev ? { ...prev, messages: mergeInboxMessages(prev.messages, [msg]), readId: Math.max(prev.readId, msg.id) } : prev,
-        );
+        // Kursor va readId joyida qoladi: orada kelgan dispetcher xabarlari
+        // darhol so'raladi va "o'qildi" belgisini o'tkazib yubormaydi.
+        qc.setQueryData<DriverInbox>(key, (prev) => (prev ? applySent(prev, msg) : prev));
         setPending((list) => list.filter((p) => p.clientRequestId !== item.clientRequestId));
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        void qc.invalidateQueries({ queryKey: key });
       } catch {
         setPending((list) => list.map((p) => (p.clientRequestId === item.clientRequestId ? { ...p, failed: true } : p)));
       }
@@ -278,7 +286,7 @@ export default function InboxScreen() {
               </View>
             ) : (
               openTasks.map((task) => (
-                <TaskCard key={task.id} task={task} canEdit={canEdit} busy={busyTask === task.id} onStatus={onStatus} />
+                <TaskCard key={task.id} task={task} canEdit={canEdit} busy={busyTasks.has(task.id)} onStatus={onStatus} />
               ))
             )}
             {closedTasks.map((task) => (
@@ -307,13 +315,26 @@ export default function InboxScreen() {
               );
             })}
             {pending.map((p) => (
-              <Pressable key={p.clientRequestId} disabled={!p.failed} onPress={() => void deliver(p)} className="mb-4 items-end">
+              <Pressable
+                key={p.clientRequestId}
+                disabled={!p.failed}
+                onPress={() => void deliver(p)}
+                accessibilityRole={p.failed ? 'button' : undefined}
+                accessibilityLabel={p.failed ? `${t.chatFailed}. ${t.retry}` : undefined}
+                className="mb-4 items-end"
+              >
                 <View className="rounded-dmd border border-dline bg-surface px-3.5 py-3" style={{ maxWidth: '88%' }}>
                   <Text className="font-m500 text-[16px] leading-[23px] text-dink">{p.body}</Text>
                 </View>
-                <Text className="mt-1 px-1 font-m700 text-[13px]" style={{ color: p.failed ? drv.danger : drv.ink3 }}>
+                <Text className="mt-1 px-1 font-m700 text-[14px]" style={{ color: p.failed ? drv.dangerInk : drv.ink3 }}>
                   {p.failed ? t.chatFailed : t.chatSending}
                 </Text>
+                {p.failed ? (
+                  <View className="mt-1.5 min-h-[48px] flex-row items-center rounded-pill border border-dangerLine bg-dangerSoft px-4">
+                    <Ionicons name="refresh" size={18} color={drv.dangerInk} />
+                    <Text className="ml-1.5 font-m700 text-[14px] text-dangerInk">{t.retry}</Text>
+                  </View>
+                ) : null}
               </Pressable>
             ))}
           </>
@@ -332,7 +353,7 @@ export default function InboxScreen() {
               maxLength={INBOX_MESSAGE_MAX}
               multiline
               textAlignVertical="top"
-              className="mr-2.5 max-h-[130px] min-h-[52px] flex-1 rounded-dmd border-[1.5px] border-dline bg-dbg px-4 py-3 font-m500 text-[16px] text-dink"
+              className="mr-2.5 max-h-[130px] min-h-[52px] flex-1 rounded-dmd border-[1.5px] border-dlineStrong bg-dbg px-4 py-3 font-m500 text-[16px] text-dink"
             />
             <Pressable
               accessibilityRole="button"

@@ -225,14 +225,27 @@ export default function NavigateToArea() {
     return (
       <View className="flex-1 justify-center bg-dbg p-4" style={{ paddingTop: insets.top }}>
         <DCard>
-          <StateView
-            icon="search-outline"
-            title={shift.isError ? t.serverErrTitle : t.taskNotFoundTitle}
-            text={shift.isError ? t.serverErrSub : t.taskNotFoundSub}
-            action={t.toHome}
-            actionIcon="home"
-            onAction={() => router.dismissTo('/driver')}
-          />
+          {shift.isError ? (
+            <StateView
+              icon="cloud-offline-outline"
+              tone="red"
+              title={t.serverErrTitle}
+              text={t.serverErrSub}
+              action={t.retry}
+              onAction={() => void shift.refetch()}
+              secondary={t.toHome}
+              onSecondary={() => router.dismissTo('/driver')}
+            />
+          ) : (
+            <StateView
+              icon="search-outline"
+              title={t.taskNotFoundTitle}
+              text={t.taskNotFoundSub}
+              action={t.toHome}
+              actionIcon="home"
+              onAction={() => router.dismissTo('/driver')}
+            />
+          )}
         </DCard>
       </View>
     );

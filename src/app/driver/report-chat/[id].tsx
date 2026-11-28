@@ -18,11 +18,11 @@ import {
   sendReportMessage,
   type DriverReport,
   type ReportChat,
-  type ReportMessage,
 } from '@/api/driver';
 import { useAuth } from '@/lib/auth';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
+import { applyPoll, applySent, pollCursorOf } from '@/lib/chat-cursor';
 import {
   REPORT_STATUS,
   REPORT_STATUS_ICON,
@@ -47,14 +47,6 @@ interface Pending {
   failed: boolean;
 }
 
-/** id bo'yicha birlashtirish (takror yo'q, o'sish tartibida). */
-function mergeMessages(a: ReportMessage[], b: ReportMessage[]): ReportMessage[] {
-  const map = new Map<number, ReportMessage>();
-  for (const m of a) map.set(m.id, m);
-  for (const m of b) map.set(m.id, m);
-  return [...map.values()].sort((x, y) => x.id - y.id);
-}
-
 /** Ish varaqasi: muammo xabari — yozishmaning boshlanish nuqtasi. Tepada
  *  ilovaning ogohlantirish chizig'i (bosh sahifa sarlavhasi bilan bir motiv). */
 function ReportTicket({
@@ -74,7 +66,7 @@ function ReportTicket({
       <HazardBand height={8} />
       <View className="px-4 pb-4 pt-3.5">
         <View className="flex-row items-center">
-          <View className="mr-3 h-12 w-12 items-center justify-center rounded-xl" style={{ backgroundColor: icon.bg }}>
+          <View className="mr-3 h-12 w-12 items-center justify-center rounded-dsm" style={{ backgroundColor: icon.bg }}>
             <Ionicons name={cat?.icon ?? 'alert-circle-outline'} size={24} color={icon.fg} />
           </View>
           <View className="mr-2 flex-1">
@@ -147,7 +139,7 @@ function LogEntry({
   onPress?: () => void;
 }) {
   useAppearance();
-  const statusColor = statusTone === 'ok' ? drv.brandInk : statusTone === 'danger' ? drv.danger : drv.ink3;
+  const statusColor = statusTone === 'ok' ? drv.brandInk : statusTone === 'danger' ? drv.dangerInk : drv.ink3;
   const footer = [compact ? time : null, status].filter(Boolean).join('   ');
   const row = (
     <View className="flex-row" style={{ paddingBottom: last ? 4 : 18 }}>
@@ -258,11 +250,10 @@ function ReportChatInner() {
     enabled: !!reportId,
     refetchInterval: POLL_MS,
     queryFn: async (): Promise<ReportChat> => {
-      const prev = qc.getQueryData<ReportChat>(chatKey);
-      const lastId = prev?.messages[prev.messages.length - 1]?.id;
-      const next = await fetchReportChat(reportId, lastId);
-      if (!prev || !lastId) return next;
-      return { ...next, messages: mergeMessages(prev.messages, next.messages) };
+      // Kursor faqat so'rov bilan siljiydi (yuborilgan xabar uni o'tkazib yubormaydi).
+      const after = pollCursorOf(qc.getQueryData<ReportChat>(chatKey));
+      const next = await fetchReportChat(reportId, after);
+      return applyPoll(qc.getQueryData<ReportChat>(chatKey), next, after);
     },
   });
   const data = chat.data;
@@ -300,9 +291,8 @@ function ReportChatInner() {
       setPending((list) => list.map((p) => (p.clientRequestId === item.clientRequestId ? { ...p, failed: false } : p)));
       try {
         const msg = await sendReportMessage(reportId, item.body, item.clientRequestId);
-        qc.setQueryData<ReportChat>(chatKey, (prev) =>
-          prev ? { ...prev, messages: mergeMessages(prev.messages, [msg]), readId: Math.max(prev.readId, msg.id) } : prev,
-        );
+        // Kursor va readId joyida: orada kelgan javoblar so'raladi va o'qilmagan qoladi.
+        qc.setQueryData<ReportChat>(chatKey, (prev) => (prev ? applySent(prev, msg) : prev));
         setPending((list) => list.filter((p) => p.clientRequestId !== item.clientRequestId));
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         void qc.invalidateQueries({ queryKey: chatKey });
@@ -524,7 +514,7 @@ function ReportChatInner() {
               maxLength={REPORT_MESSAGE_MAX}
               multiline
               textAlignVertical="top"
-              className="mr-2.5 max-h-[140px] min-h-[58px] flex-1 rounded-dmd border-[1.5px] border-dline bg-dbg px-4 py-3.5 font-m500 text-[17px] text-dink"
+              className="mr-2.5 max-h-[140px] min-h-[58px] flex-1 rounded-dmd border-[1.5px] border-dlineStrong bg-dbg px-4 py-3.5 font-m500 text-[17px] text-dink"
             />
             <Pressable
               accessibilityRole="button"

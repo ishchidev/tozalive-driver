@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as Haptics from 'expo-haptics';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchInbox, inboxKeys, isOpenTask, type DriverInbox, type InboxMessage } from '@/api/inbox';
+import { applyPoll, mergeById, pollCursorOf } from '@/lib/chat-cursor';
 
 /** Bosh sahifada yangi topshiriq/xabarni tekshirish oralig'i. */
 export const INBOX_HOME_POLL_MS = 20_000;
@@ -9,10 +10,7 @@ export const INBOX_HOME_POLL_MS = 20_000;
 export const INBOX_SCREEN_POLL_MS = 4_000;
 
 export function mergeInboxMessages(a: InboxMessage[], b: InboxMessage[]): InboxMessage[] {
-  const map = new Map<number, InboxMessage>();
-  for (const m of a) map.set(m.id, m);
-  for (const m of b) map.set(m.id, m);
-  return [...map.values()].sort((x, y) => x.id - y.id);
+  return mergeById(a, b);
 }
 
 /**
@@ -27,11 +25,10 @@ export function useInbox(plate: string, pollMs = INBOX_HOME_POLL_MS) {
     enabled: !!plate,
     refetchInterval: pollMs,
     queryFn: async (): Promise<DriverInbox> => {
-      const prev = qc.getQueryData<DriverInbox>(key);
-      const lastId = prev?.messages[prev.messages.length - 1]?.id;
-      const next = await fetchInbox(plate, lastId);
-      if (!prev || !lastId) return next;
-      return { ...next, messages: mergeInboxMessages(prev.messages, next.messages) };
+      // Kursor faqat so'rov bilan siljiydi (yuborilgan xabar uni o'tkazib yubormaydi).
+      const after = pollCursorOf(qc.getQueryData<DriverInbox>(key));
+      const next = await fetchInbox(plate, after);
+      return applyPoll(qc.getQueryData<DriverInbox>(key), next, after);
     },
   });
 }

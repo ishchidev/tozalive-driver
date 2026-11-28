@@ -109,7 +109,7 @@ function MahallaRow({ item, onPress }: { item: Mahalla; onPress: () => void }) {
       </View>
       {has ? (
         <View className="mr-1.5 h-7 min-w-[28px] items-center justify-center rounded-pill bg-primarySoft px-2">
-          <Text className="text-[14px] font-extrabold text-primary">{item.streetCount}</Text>
+          <Text className="text-[14px] font-extrabold text-primaryInk">{item.streetCount}</Text>
         </View>
       ) : null}
       <Ionicons name="chevron-forward" size={18} color={colors.muted} />
@@ -250,7 +250,7 @@ function MapperHomeScreen() {
           )}
           <View className="flex-1">
             <Text
-              className="text-[13px] font-extrabold uppercase tracking-[2px] text-primary"
+              className="text-[13px] font-extrabold uppercase tracking-[2px] text-primaryInk"
               numberOfLines={1}
               adjustsFontSizeToFit
             >
@@ -405,7 +405,7 @@ function MapperHomeScreen() {
               <TextInput
                 value={newName}
                 onChangeText={setNewName}
-                placeholder="Yoshlik MFY"
+                placeholder={t.mahallaNamePlaceholder}
                 placeholderTextColor={colors.muted}
                 autoFocus
                 returnKeyType="next"
@@ -422,7 +422,7 @@ function MapperHomeScreen() {
               <TextInput
                 value={newTuman}
                 onChangeText={setNewTuman}
-                placeholder="Sherobod tumani"
+                placeholder={t.tumanPlaceholder}
                 placeholderTextColor={colors.muted}
                 className="ml-2.5 h-full flex-1 text-[15px] text-ink"
               />
@@ -456,7 +456,7 @@ function MapperHomeScreen() {
             {addError ? (
               <View className="mb-3 flex-row items-center rounded-field bg-recordSoft px-3 py-2.5">
                 <Ionicons name="alert-circle" size={16} color={colors.record} />
-                <Text className="ml-2 flex-1 text-[14px] font-medium text-record">{addError}</Text>
+                <Text className="ml-2 flex-1 text-[14px] font-medium text-recordInk">{addError}</Text>
               </View>
             ) : null}
 

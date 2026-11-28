@@ -83,10 +83,10 @@ function RecentReport({ r }: { r: DriverReport }) {
     >
       <View className="flex-row items-start">
         <View
-          className="mr-3 h-11 w-11 items-center justify-center rounded-xl"
+          className="mr-3 h-12 w-12 items-center justify-center rounded-dsm"
           style={{ backgroundColor: REPORT_STATUS_ICON[r.status].bg }}
         >
-          <Ionicons name={cat?.icon ?? 'alert-circle-outline'} size={21} color={REPORT_STATUS_ICON[r.status].fg} />
+          <Ionicons name={cat?.icon ?? 'alert-circle-outline'} size={24} color={REPORT_STATUS_ICON[r.status].fg} />
         </View>
         <View className="mr-2 flex-1 self-center">
           <Text className="font-m700 text-[15px] text-dink" numberOfLines={1}>

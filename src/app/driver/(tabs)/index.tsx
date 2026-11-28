@@ -136,7 +136,7 @@ function VehiclePicker() {
       <StatusBar style="light" />
       <AppBar title={t.chooseVehicle} sub={t.chooseVehicleSub} />
       <View className="px-4 pt-4">
-        <View className="h-[60px] flex-row items-center rounded-dmd border-[1.5px] border-dline bg-surface px-4">
+        <View className="h-[60px] flex-row items-center rounded-dmd border-[1.5px] border-dlineStrong bg-surface px-4">
           <Ionicons name="search" size={22} color={drv.brandInk} />
           <TextInput
             value={search}
@@ -691,7 +691,7 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
       <Sheet open={!!undoStop} onClose={() => setUndoStop(null)} icon="arrow-undo" tone="amber" title={t.undoStopTitle}>
         {undoStop ? (
           <Text className="mt-2 text-center font-m700 text-[16px] text-dink" numberOfLines={2}>
-            {undoStop.mahallaName}
+            {nameText(undoStop.mahallaName)}
           </Text>
         ) : null}
         <Text className="mt-1 text-center font-m600 text-[14px] leading-[20px] text-ink2">{t.undoStopSub}</Text>

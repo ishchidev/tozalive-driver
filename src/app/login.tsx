@@ -214,21 +214,16 @@ export default function Login() {
 
           {split ? <View className="h-6" /> : <View className="flex-1" />}
 
-          <Pressable
-            accessibilityRole="button"
-            onPress={switchMode}
-            hitSlop={8}
-            className="mx-auto mt-4 min-h-[44px] flex-row items-center justify-center px-3 active:opacity-60"
-          >
-            <Ionicons
-              name={mode === 'phone' ? 'person-outline' : 'call-outline'}
-              size={15}
-              color={drv.brandInk}
+          <View className="mt-4">
+            <DButton
+              label={mode === 'phone' ? t.loginWithUsername : t.loginWithPhone}
+              icon={mode === 'phone' ? 'person-outline' : 'call-outline'}
+              variant="outline"
+              size="md"
+              haptic={false}
+              onPress={switchMode}
             />
-            <Text className="ml-1.5 font-m700 text-[14px] text-brandInk">
-              {mode === 'phone' ? t.loginWithUsername : t.loginWithPhone}
-            </Text>
-          </Pressable>
+          </View>
 
           <View className="mt-4">
             <LanguagePicker compact />

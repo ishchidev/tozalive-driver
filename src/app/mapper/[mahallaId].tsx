@@ -644,7 +644,7 @@ function MappingScreen() {
                     {t.drawnStreets}
                   </Text>
                   <View className="rounded-pill bg-primarySoft px-2 py-0.5">
-                    <Text className="text-[13px] font-extrabold text-primary">{streets.length}</Text>
+                    <Text className="text-[13px] font-extrabold text-primaryInk">{streets.length}</Text>
                   </View>
                 </View>
                 <ScrollView style={{ maxHeight: 190 }} showsVerticalScrollIndicator={false}>
@@ -673,7 +673,7 @@ function MappingScreen() {
             )}
 
             {startError ? (
-              <Text className="mb-2 mt-1 text-center text-[14px] font-semibold leading-[20px] text-record">{startError}</Text>
+              <Text className="mb-2 mt-1 text-center text-[14px] font-semibold leading-[20px] text-recordInk">{startError}</Text>
             ) : null}
             {draftElsewhere ? (
               <View className="mb-2 rounded-field border border-record/40 bg-recordSoft p-3">
@@ -762,7 +762,7 @@ function MappingScreen() {
             </View>
 
             {actionError ? (
-              <Text accessibilityRole="alert" className="mb-2 text-center text-[14px] font-semibold text-record">{actionError}</Text>
+              <Text accessibilityRole="alert" className="mb-2 text-center text-[14px] font-semibold text-recordInk">{actionError}</Text>
             ) : null}
 
             {editor.kind === 'new' ? (
@@ -797,7 +797,7 @@ function MappingScreen() {
             <View className="mb-4 flex-row items-center justify-between">
               <View className="flex-row items-center">
                 <RecordingPulse />
-                <Text className="ml-2.5 text-[14px] font-extrabold uppercase tracking-[3px] text-record">
+                <Text className="ml-2.5 text-[14px] font-extrabold uppercase tracking-[3px] text-recordInk">
                   {t.recording}
                 </Text>
               </View>
@@ -869,7 +869,7 @@ function MappingScreen() {
                 className="h-11 flex-row items-center rounded-pill border border-line bg-canvas px-3 active:opacity-70"
               >
                 <Ionicons name="create-outline" size={16} color={colors.primary} />
-                <Text className="ml-1.5 text-[14px] font-extrabold text-primary">{t.editLine}</Text>
+                <Text className="ml-1.5 text-[14px] font-extrabold text-primaryInk">{t.editLine}</Text>
               </Pressable>
             </View>
             <Text className="mb-1 text-[13px] font-semibold uppercase tracking-wider text-muted">
@@ -885,7 +885,7 @@ function MappingScreen() {
               className="mb-4 h-14 rounded-field border border-line bg-canvas px-4 text-[15px] font-semibold text-ink"
             />
             {saveMutation.isError ? (
-              <Text className="mb-2 text-center text-[14px] text-record">{t.saveFailed}</Text>
+              <Text className="mb-2 text-center text-[14px] text-recordInk">{t.saveFailed}</Text>
             ) : null}
             <View className="mb-2.5">
               <Button
@@ -1049,7 +1049,7 @@ function StreetDetail({
       {street.status === 'rejected' && editable ? (
         <View className="mb-3 flex-row items-start rounded-field bg-recordSoft px-3 py-2.5">
           <Ionicons name="alert-circle" size={16} color={colors.record} />
-          <Text className="ml-2 flex-1 text-[14px] leading-[18px] text-record">{t.rejectedHint}</Text>
+          <Text className="ml-2 flex-1 text-[14px] leading-[18px] text-recordInk">{t.rejectedHint}</Text>
         </View>
       ) : null}
 
@@ -1078,7 +1078,7 @@ function StreetDetail({
       )}
 
       {error ? (
-        <Text accessibilityRole="alert" className="mb-2 text-center text-[14px] font-semibold text-record">{error}</Text>
+        <Text accessibilityRole="alert" className="mb-2 text-center text-[14px] font-semibold text-recordInk">{error}</Text>
       ) : null}
       <Button label={t.back} variant="ghost" onPress={onClose} />
     </>
@@ -1101,7 +1101,7 @@ function ActionTile({
   danger?: boolean;
 }) {
   useAppearance();
-  const fg = danger ? colors.record : colors.primary;
+  const fg = danger ? colors.recordInk : colors.primaryInk;
   return (
     <Pressable
       accessibilityRole="button"
@@ -1114,7 +1114,7 @@ function ActionTile({
       } ${disabled ? 'opacity-50' : 'active:opacity-80'}`}
     >
       <Ionicons name={icon} size={20} color={fg} />
-      <Text className="ml-2 flex-1 text-[14px] font-extrabold" style={{ color: danger ? colors.record : colors.ink }} numberOfLines={2}>
+      <Text className="ml-2 flex-1 text-[14px] font-extrabold" style={{ color: danger ? colors.recordInk : colors.ink }} numberOfLines={2}>
         {label}
       </Text>
     </Pressable>
@@ -1189,7 +1189,7 @@ function ToolButton({
   tone?: 'record';
 }) {
   useAppearance();
-  const fg = active ? colors.white : tone === 'record' ? colors.record : colors.ink;
+  const fg = active ? colors.white : tone === 'record' ? colors.recordInk : colors.ink;
   return (
     <Pressable
       accessibilityRole={active !== undefined ? 'switch' : 'button'}
@@ -1259,7 +1259,7 @@ const SIGNAL: Record<SignalState, { icon: keyof typeof Ionicons.glyphMap; title:
 function SignalLine({ state }: { state: SignalState }) {
   useAppearance();
   const s = SIGNAL[state];
-  const fg = s.tone === 'ok' ? colors.primary : s.tone === 'bad' ? colors.record : s.tone === 'warn' ? colors.amber : colors.body;
+  const fg = s.tone === 'ok' ? colors.primaryInk : s.tone === 'bad' ? colors.recordInk : s.tone === 'warn' ? colors.amber : colors.body;
   const bg = s.tone === 'ok' ? 'bg-primarySoft' : s.tone === 'bad' ? 'bg-recordSoft' : 'bg-canvas';
   return (
     <View

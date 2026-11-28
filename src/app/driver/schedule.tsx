@@ -9,7 +9,7 @@ import { driverKeys, fetchSchedule, type WeekDay } from '@/api/driver';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
 import { AppBar, Chip, DCard, StateView } from '@/components/drv';
 import { drv } from '@/theme/tokens';
-import { t, weekdayFull, weekdayShort } from '@/lib/i18n';
+import { nameText, t, weekdayFull, weekdayShort } from '@/lib/i18n';
 import { fmtPlate } from '@/lib/format';
 import { serviceDate } from '@/lib/queue-store';
 import { useAppearance } from '@/lib/appearance';
@@ -139,7 +139,7 @@ function DriverScheduleScreen() {
                     <Pressable
                       key={s.mahallaServiceId}
                       accessibilityRole="button"
-                      accessibilityLabel={s.mahallaName}
+                      accessibilityLabel={nameText(s.mahallaName)}
                       disabled={!s.mahallaId}
                       onPress={() => {
                         if (!s.mahallaId) return;
@@ -158,7 +158,7 @@ function DriverScheduleScreen() {
                       </View>
                       <View className="flex-1 pr-2">
                         <Text className="font-m700 text-[15px] leading-[20px] text-dink" numberOfLines={2}>
-                          {s.mahallaName}
+                          {nameText(s.mahallaName)}
                         </Text>
                         {s.tuman ? (
                           <Text className="font-m500 text-[14px] text-ink2" numberOfLines={1}>

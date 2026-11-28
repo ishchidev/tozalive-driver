@@ -17,6 +17,12 @@ import { clearToken, getRefreshToken, getToken, setToken } from './secure-token'
  */
 function resolveApiBaseUrl(): string {
   const fromEnv = process.env.EXPO_PUBLIC_API_URL;
+  // Telefon uchun release build: token va GPS faqat https orqali ketadi. Manzil
+  // berilmagan yoki http bo'lsa — dev manzilga (ochiq http) jim tushib qolmaymiz.
+  // (Web static eksport — video qo'llanmalar — lokal http bilan ishlaydi, unga tegmaydi.)
+  if (!__DEV__ && Platform.OS !== 'web' && !/^https:\/\//i.test(fromEnv ?? '')) {
+    throw new Error('EXPO_PUBLIC_API_URL must be an https URL in release builds');
+  }
   if (fromEnv) return fromEnv;
 
   const hostUri = Constants.expoConfig?.hostUri ?? '';

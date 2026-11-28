@@ -70,7 +70,7 @@ export default function AdminSvod() {
             accessibilityRole="button"
             accessibilityLabel={t.svodPrevDay}
             onPress={() => setShift((s) => s - 1)}
-            className="h-11 w-11 items-center justify-center rounded-pill border border-dline bg-surface active:bg-pressed"
+            className="h-12 w-12 items-center justify-center rounded-pill border border-dline bg-surface active:bg-pressed"
           >
             <Ionicons name="chevron-back" size={20} color={drv.ink} />
           </Pressable>
@@ -82,7 +82,7 @@ export default function AdminSvod() {
             accessibilityLabel={t.svodNextDay}
             disabled={shift >= 0}
             onPress={() => setShift((s) => Math.min(0, s + 1))}
-            className={`h-11 w-11 items-center justify-center rounded-pill border border-dline bg-surface ${shift >= 0 ? 'opacity-40' : 'active:bg-pressed'}`}
+            className={`h-12 w-12 items-center justify-center rounded-pill border border-dline bg-surface ${shift >= 0 ? 'opacity-40' : 'active:bg-pressed'}`}
           >
             <Ionicons name="chevron-forward" size={20} color={drv.ink} />
           </Pressable>

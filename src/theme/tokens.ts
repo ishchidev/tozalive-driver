@@ -23,7 +23,7 @@ function live<K extends string>(names: Record<K, Token | '#FFFFFF'>): Record<K, 
 /** XARITALASH ekranlari. */
 export const colors = live({
   primary: 'primary', primaryDeep: 'primaryDeep', primarySoft: 'primarySoft',
-  record: 'record', recordSoft: 'recordSoft', canvas: 'canvas', card: 'card', line: 'line',
+  record: 'record', recordSoft: 'recordSoft', primaryInk: 'primaryInk', recordInk: 'recordInk', canvas: 'canvas', card: 'card', line: 'line',
   ink: 'ink', body: 'body', muted: 'muted', amber: 'amber', sky: 'sky', white: '#FFFFFF',
   track: 'track',
 });
@@ -33,7 +33,7 @@ export const colors = live({
 export const drv = live({
   dark: 'dark', darkSoft: 'darkSoft', brand: 'brand', brandPress: 'brandPress', brandInk: 'brandInk',
   accent: 'accent', accentSoft: 'accentSoft', accentInk: 'accentInk',
-  ink: 'dink', ink2: 'ink2', ink3: 'ink3', line: 'dline', bg: 'dbg', surface: 'surface',
+  ink: 'dink', ink2: 'ink2', ink3: 'ink3', line: 'dline', lineStrong: 'dlineStrong', bg: 'dbg', surface: 'surface',
   pressed: 'pressed', track: 'track', graySoft: 'graySoft',
   warn: 'warn', warnSoft: 'warnSoft', warnInk: 'warnInk', warnLine: 'warnLine',
   danger: 'danger', dangerSoft: 'dangerSoft', dangerInk: 'dangerInk', dangerLine: 'dangerLine',

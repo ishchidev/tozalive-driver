@@ -24,7 +24,7 @@ import {
 import { INBOX_MESSAGE_MAX, isOpenTask, type DriverTask, type TaskKind } from '@/api/inbox';
 import { useAuth } from '@/lib/auth';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
-import { mergeInboxMessages } from '@/lib/use-inbox';
+import { applyPoll, applySent, pollCursorOf } from '@/lib/chat-cursor';
 import { AppBar, Chip, DButton, StateView } from '@/components/drv';
 import { MessageRow, TASK_KIND, TASK_STATUS } from '@/components/inbox-thread';
 import { Pills } from '@/components/admin-ui';
@@ -69,7 +69,7 @@ function Field({
         multiline={multiline}
         textAlignVertical={multiline ? 'top' : 'center'}
         accessibilityLabel={label}
-        className={`rounded-dmd border-[1.5px] border-dline bg-dbg px-3.5 font-m500 text-[16px] text-dink ${multiline ? 'min-h-[84px] py-3' : 'min-h-[50px] py-2.5'}`}
+        className={`rounded-dmd border-[1.5px] border-dlineStrong bg-dbg px-3.5 font-m500 text-[16px] text-dink ${multiline ? 'min-h-[84px] py-3' : 'min-h-[50px] py-2.5'}`}
       />
     </View>
   );
@@ -85,10 +85,19 @@ function NewTaskSheet({ plate, onDone }: { plate: string; onDone: () => void }) 
   const [when, setWhen] = useState<'0' | '1'>('0');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Bir forma — bir id: xatodan keyin qayta yuborish ikkinchi topshiriq ochmaydi.
+  const requestId = useRef<string | null>(null);
+  const inFlight = useRef(false);
+  useEffect(() => {
+    // Forma o'zgardi — bu endi boshqa topshiriq.
+    if (!inFlight.current) requestId.current = null;
+  }, [kind, title, address, note, when]);
   const submit = async () => {
-    if (!title.trim() || busy) return;
+    if (!title.trim() || inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError(null);
+    requestId.current ??= randomUUID();
     try {
       await createVehicleTask(plate, {
         kind,
@@ -96,7 +105,9 @@ function NewTaskSheet({ plate, onDone }: { plate: string; onDone: () => void }) 
         address: address.trim() || undefined,
         note: note.trim() || undefined,
         taskDate: tashkentDate(Number(when)),
+        clientRequestId: requestId.current,
       });
+      requestId.current = null;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       await qc.invalidateQueries({ queryKey: adminKeys.inbox(plate) });
       void qc.invalidateQueries({ queryKey: ['admin', 'vehicles'] });
@@ -104,6 +115,7 @@ function NewTaskSheet({ plate, onDone }: { plate: string; onDone: () => void }) 
     } catch (e) {
       setError(errText(e));
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   };
@@ -120,7 +132,7 @@ function NewTaskSheet({ plate, onDone }: { plate: string; onDone: () => void }) 
               accessibilityRole="radio"
               accessibilityState={{ selected: on }}
               onPress={() => setKind(k)}
-              className={`min-h-[40px] flex-row items-center rounded-pill border px-3 ${on ? 'border-brandInk bg-accentSoft' : 'border-dline bg-dbg'}`}
+              className={`min-h-[48px] flex-row items-center rounded-pill border px-3.5 ${on ? 'border-brandInk bg-accentSoft' : 'border-dline bg-dbg'}`}
             >
               <Ionicons name={TASK_KIND[k].icon} size={16} color={on ? drv.brandInk : drv.ink2} />
               <Text className={`ml-1.5 font-m700 text-[14px] ${on ? 'text-accentInk' : 'text-ink2'}`}>{t[TASK_KIND[k].label]}</Text>
@@ -155,23 +167,18 @@ function TaskRow({ task, canEdit, onCancel, busy }: { task: DriverTask; canEdit:
           <Ionicons name={k.icon} size={20} color={drv.brandInk} />
         </View>
         <View className="mr-2 flex-1">
-          <Text className="font-m700 text-[12px] uppercase text-brandInk">{t[k.label]}</Text>
+          <Text className="font-m700 text-[14px] uppercase text-brandInk">{t[k.label]}</Text>
           <Text className="font-m800 text-[16px] leading-[21px] text-dink">{nameText(task.title)}</Text>
           {task.address ? <Text className="mt-0.5 font-m500 text-[14px] text-ink2">{nameText(task.address)}</Text> : null}
           {task.driverNote ? <Text className="mt-1 font-m600 text-[14px] text-ink2">“{nameText(task.driverNote)}”</Text> : null}
-          <Text className="mt-1 font-m600 text-[12px] text-ink3">{task.taskDate}</Text>
+          <Text className="mt-1 font-m600 text-[14px] text-ink3">{task.taskDate}</Text>
         </View>
         <Chip label={t[st.label]} tone={st.tone} small />
       </View>
       {canEdit && (isOpenTask(task) || task.status === 'declined') ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={onCancel}
-          disabled={busy}
-          className="mt-2 self-end rounded-pill border border-dangerLine px-3 py-1.5 active:opacity-70"
-        >
-          <Text className="font-m700 text-[13px] text-dangerInk">{busy ? '…' : t.adminCancelTask}</Text>
-        </Pressable>
+        <View className="mt-3">
+          <DButton label={t.adminCancelTask} icon="close-circle-outline" variant="dangerOutline" size="md" haptic={false} loading={busy} onPress={onCancel} />
+        </View>
       ) : null}
     </View>
   );
@@ -196,11 +203,10 @@ export default function AdminVehicle() {
     enabled: !!plate,
     refetchInterval: 4000,
     queryFn: async (): Promise<VehicleInbox> => {
-      const prev = qc.getQueryData<VehicleInbox>(key);
-      const lastId = prev?.messages[prev.messages.length - 1]?.id;
-      const next = await fetchVehicleInbox(plate, lastId);
-      if (!prev || !lastId) return next;
-      return { ...next, messages: mergeInboxMessages(prev.messages, next.messages) };
+      // Kursor faqat so'rov bilan siljiydi (yuborilgan xabar uni o'tkazib yubormaydi).
+      const after = pollCursorOf(qc.getQueryData<VehicleInbox>(key));
+      const next = await fetchVehicleInbox(plate, after);
+      return applyPoll(qc.getQueryData<VehicleInbox>(key), next, after);
     },
   });
   const schedule = useQuery({ queryKey: adminKeys.schedule(plate), queryFn: () => fetchVehicleSchedule(plate), enabled: tab === 'plan' && !!plate });
@@ -234,7 +240,8 @@ export default function AdminVehicle() {
     setError(null);
     try {
       const msg = await sendVehicleText(plate, body.slice(0, INBOX_MESSAGE_MAX), randomUUID());
-      qc.setQueryData<VehicleInbox>(key, (prev) => (prev ? { ...prev, messages: mergeInboxMessages(prev.messages, [msg]) } : prev));
+      qc.setQueryData<VehicleInbox>(key, (prev) => (prev ? applySent(prev, msg) : prev));
+      void qc.invalidateQueries({ queryKey: key });
       setText('');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (e) {
@@ -373,7 +380,7 @@ export default function AdminVehicle() {
               maxLength={INBOX_MESSAGE_MAX}
               multiline
               textAlignVertical="top"
-              className="mr-2.5 max-h-[130px] min-h-[52px] flex-1 rounded-dmd border-[1.5px] border-dline bg-dbg px-4 py-3 font-m500 text-[16px] text-dink"
+              className="mr-2.5 max-h-[130px] min-h-[52px] flex-1 rounded-dmd border-[1.5px] border-dlineStrong bg-dbg px-4 py-3 font-m500 text-[16px] text-dink"
             />
             <Pressable
               accessibilityRole="button"

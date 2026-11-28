@@ -37,8 +37,8 @@ export function RoadMetrics({ road, kmLabel }: { road: RoadInfo; kmLabel?: strin
 }
 
 const TURN: Record<TurnKind, { icon: IconName; label: string }> = {
-  left: { icon: 'arrow-undo', get label() { return t.turnLeft; } },
-  right: { icon: 'arrow-redo', get label() { return t.turnRight; } },
+  left: { icon: 'return-up-back', get label() { return t.turnLeft; } },
+  right: { icon: 'return-up-forward', get label() { return t.turnRight; } },
   uturn: { icon: 'return-down-back', get label() { return t.turnUturn; } },
   roundabout: { icon: 'sync', get label() { return t.turnRoundabout; } },
   straight: { icon: 'arrow-up', get label() { return t.turnStraight; } },
@@ -61,7 +61,7 @@ export function TurnCard({ progress }: { progress: RoadProgress }) {
       className="flex-shrink flex-row items-center rounded-dmd bg-dark px-3.5 py-3"
       style={drvShadow.md}
     >
-      <Ionicons name={turn.icon} size={34} color={drv.white} />
+      <Ionicons name={turn.icon} size={40} color={drv.white} />
       <View className="ml-3 flex-shrink">
         <Text className="font-m800 text-[22px] leading-[27px] text-white" numberOfLines={1}>
           {dist}

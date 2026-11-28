@@ -270,9 +270,9 @@ export default function Register() {
                 accessibilityLabel={showPass ? t.hidePassword : t.showPassword}
                 onPress={() => setShowPass((v) => !v)}
                 hitSlop={12}
-                className="h-11 w-11 items-center justify-center active:opacity-60"
+                className="h-12 w-12 items-center justify-center active:opacity-60"
               >
-                <Ionicons name={showPass ? 'eye-off-outline' : 'eye-outline'} size={20} color={drv.ink3} />
+                <Ionicons name={showPass ? 'eye-off-outline' : 'eye-outline'} size={24} color={drv.ink2} />
               </Pressable>
             }
           />

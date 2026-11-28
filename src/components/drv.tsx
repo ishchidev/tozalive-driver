@@ -71,8 +71,8 @@ const BTN_BG: Record<BtnVariant, string> = {
   dark: 'bg-dark',
   accent: 'bg-accent',
   danger: 'bg-danger',
-  outline: 'bg-surface border-[1.5px] border-dline',
-  ghost: 'bg-transparent',
+  outline: 'bg-surface border-[1.5px] border-dlineStrong',
+  ghost: 'bg-graySoft',
   warnOutline: 'bg-warnSoft border-[1.5px] border-warnLine',
   dangerOutline: 'bg-dangerSoft border-[1.5px] border-dangerLine',
 };
@@ -134,7 +134,7 @@ export function DButton({
         onPress?.(e);
       }}
       className={`w-full flex-row items-center justify-center rounded-dmd px-4 ${BTN_BG[variant]} ${
-        faded ? 'opacity-60' : 'active:opacity-90'
+        faded ? 'opacity-60' : 'active:opacity-75'
       }`}
       style={[
         { minHeight: BTN_H[size], paddingVertical: 6 },
@@ -342,7 +342,7 @@ export function DCard({
 
 type ChipTone = 'green' | 'amber' | 'red' | 'gray' | 'blue';
 const CHIP: Record<ChipTone, { bg: string; fg: string; dot: string }> = {
-  get green() { return { bg: drv.accentSoft, fg: drv.accentInk, dot: drv.accent }; },
+  get green() { return { bg: drv.accentSoft, fg: drv.accentInk, dot: drv.brandInk }; },
   get amber() { return { bg: drv.warnSoft, fg: drv.warnInk, dot: drv.warn }; },
   get red() { return { bg: drv.dangerSoft, fg: drv.dangerInk, dot: drv.danger }; },
   get gray() { return { bg: drv.graySoft, fg: drv.ink2, dot: drv.ink3 }; },
@@ -358,7 +358,7 @@ export function Chip({ label, tone = 'green', small }: { label: string; tone?: C
       style={{ backgroundColor: c.bg }}
     >
       <View className="mr-1.5 h-[7px] w-[7px] rounded-full" style={{ backgroundColor: c.dot }} />
-      <Text className="font-m700" style={{ color: c.fg, fontSize: small ? 13 : 14.5 }} numberOfLines={1}>
+      <Text className="font-m700" style={{ color: c.fg, fontSize: small ? 14 : 15 }} numberOfLines={1}>
         {label}
       </Text>
     </View>
@@ -400,7 +400,7 @@ export function Metric({
         {value}
       </Text>
       <Text
-        className={`mt-0.5 font-m600 text-[14px] leading-[18px] text-ink2 ${center ? 'text-center' : ''}`}
+        className={`mt-0.5 font-m600 text-[15px] leading-[20px] text-ink2 ${center ? 'text-center' : ''}`}
         numberOfLines={2}
       >
         {label}
@@ -449,7 +449,7 @@ export function ProgressBar({ value, height = 12 }: { value: number; height?: nu
 // ─── Section heading ─────────────────────────────────────────────────────────
 
 export function Eyebrow({ children }: { children: string }) {
-  return <Text className="mb-2.5 font-m700 text-[14px] text-ink2">{children}</Text>;
+  return <Text className="mb-2.5 font-m700 text-[15px] leading-[21px] text-ink2">{children}</Text>;
 }
 
 // ─── Form field ──────────────────────────────────────────────────────────────
@@ -473,10 +473,10 @@ export function DField({
   const [focused, setFocused] = useState(false);
   return (
     <View>
-      <Text className="mb-1.5 font-m700 text-[14px] text-ink2">{label}</Text>
+      <Text className="mb-1.5 font-m700 text-[15px] leading-[21px] text-ink2">{label}</Text>
       <View
         className={`h-[60px] flex-row items-center rounded-dmd border-[1.5px] bg-surface px-4 ${
-          invalid ? 'border-danger' : focused ? 'border-brandInk' : 'border-dline'
+          invalid ? 'border-danger' : focused ? 'border-brandInk' : 'border-dlineStrong'
         }`}
       >
         <Ionicons name={icon} size={22} color={drv.brandInk} />
@@ -504,11 +504,12 @@ export function DField({
 // ─── Banners & states ────────────────────────────────────────────────────────
 
 type BannerTone = 'offline' | 'sync' | 'ok' | 'error';
-const BANNER: Record<BannerTone, { bg: string; fg: string; icon: IconName }> = {
-  offline: { bg: '#33231A', fg: '#FFE7CF', icon: 'cloud-offline-outline' },
-  sync: { bg: '#0E2A4A', fg: '#D6E8FF', icon: 'cloud-upload-outline' },
-  ok: { bg: '#0E3A22', fg: '#D8F5DF', icon: 'checkmark-circle' },
-  error: { bg: '#4A1414', fg: '#FFD9D9', icon: 'warning' },
+// Palitradan (yorug'/qorong'i): yumshoq fon + to'q yozuv + 1px chegara.
+const BANNER: Record<BannerTone, { bg: string; fg: string; line: string; icon: IconName }> = {
+  get offline() { return { bg: drv.warnSoft, fg: drv.warnInk, line: drv.warnLine, icon: 'cloud-offline-outline' as IconName }; },
+  get sync() { return { bg: drv.infoSoft, fg: drv.infoInk, line: drv.infoLine, icon: 'cloud-upload-outline' as IconName }; },
+  get ok() { return { bg: drv.accentSoft, fg: drv.accentInk, line: drv.brandInk, icon: 'checkmark-circle' as IconName }; },
+  get error() { return { bg: drv.dangerSoft, fg: drv.dangerInk, line: drv.dangerLine, icon: 'warning' as IconName }; },
 };
 
 export function Banner({
@@ -522,15 +523,16 @@ export function Banner({
   action?: string;
   onAction?: () => void;
 }) {
+  useAppearance();
   const b = BANNER[tone];
   return (
     <View
       accessibilityRole="alert"
       className="flex-row items-center rounded-dmd px-3.5 py-3"
-      style={[{ backgroundColor: b.bg }, drvShadow.md]}
+      style={[{ backgroundColor: b.bg, borderWidth: 1, borderColor: b.line }, drvShadow.md]}
     >
       <Ionicons name={b.icon} size={18} color={b.fg} />
-      <Text className="ml-2.5 flex-1 font-m600 text-[14px]" style={{ color: b.fg }}>
+      <Text className="ml-2.5 flex-1 font-m600 text-[15px] leading-[21px]" style={{ color: b.fg }}>
         {text}
       </Text>
       {action && onAction ? (
@@ -540,9 +542,9 @@ export function Banner({
           onPress={onAction}
           hitSlop={8}
           className="ml-2 min-h-[48px] justify-center rounded-pill px-3.5 py-1.5 active:opacity-70"
-          style={{ backgroundColor: 'rgba(255,255,255,0.16)' }}
+          style={{ backgroundColor: drv.surface, borderWidth: 1, borderColor: b.line }}
         >
-          <Text className="font-m700 text-[14px]" style={{ color: b.fg }}>
+          <Text className="font-m700 text-[15px]" style={{ color: b.fg }}>
             {action}
           </Text>
         </Pressable>
@@ -583,7 +585,7 @@ export function StateView({
       </View>
       <Text className="text-center font-m800 text-[20px] text-dink">{title}</Text>
       {text ? (
-        <Text className="mt-2 text-center font-m500 text-[14px] leading-[21px] text-ink2">{text}</Text>
+        <Text className="mt-2 text-center font-m500 text-[15px] leading-[21px] text-ink2">{text}</Text>
       ) : null}
       {action && onAction ? (
         <View className="mt-6 w-full">
@@ -771,7 +773,7 @@ export function ListItem({
           {title}
         </Text>
         {sub ? (
-          <Text className="mt-0.5 font-m500 text-[14px] leading-[20px] text-ink2" numberOfLines={2}>
+          <Text className="mt-0.5 font-m500 text-[15px] leading-[21px] text-ink2" numberOfLines={2}>
             {sub}
           </Text>
         ) : null}
@@ -948,7 +950,7 @@ export function SuccessHero({ title, sub }: { title: string; sub: string }) {
 
 // ─── Toast (maketdagi .toast) ────────────────────────────────────────────────
 
-/** Qisqa xabar: `show(text)` → 2.4 s ko'rinadi. `node`ni ekran ildiziga
+/** Qisqa xabar: `show(text)` → 4.5 s ko'rinadi (keksa haydovchi o'qib ulgursin). `node`ni ekran ildiziga
  *  qo'ying; `bottom` — pastki panel ustida turishi uchun. */
 export function useToast(bottom: number) {
   const [msg, setMsg] = useState<string | null>(null);
@@ -956,7 +958,7 @@ export function useToast(bottom: number) {
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const show = React.useCallback(
-    (text: string, ms = 2400) => {
+    (text: string, ms = 4500) => {
       if (timer.current) clearTimeout(timer.current);
       setMsg(text);
       Animated.timing(anim, { toValue: 1, duration: 220, useNativeDriver: true }).start();
@@ -981,7 +983,7 @@ export function useToast(bottom: number) {
       style={{ position: 'absolute', left: 24, right: 24, alignItems: 'center', bottom, opacity: anim, transform: [{ translateY }] }}
     >
       <View className="rounded-dmd bg-dark px-[18px] py-3" style={[drvShadow.md, { maxWidth: 560 }]}>
-        <Text className="text-center font-m600 text-[14px] leading-[20px] text-white">{msg}</Text>
+        <Text className="text-center font-m700 text-[16px] leading-[22px] text-white">{msg}</Text>
       </View>
     </Animated.View>
   ) : null;

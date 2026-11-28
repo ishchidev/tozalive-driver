@@ -113,7 +113,7 @@ export function VoiceBubble({
         <View className="mt-1.5 h-1.5 overflow-hidden rounded-full" style={{ backgroundColor: dark ? 'rgba(255,255,255,0.25)' : drv.line }}>
           <View className="h-full rounded-full" style={{ width: `${pct * 100}%`, backgroundColor: drv.accent }} />
         </View>
-        <Text className="mt-1 font-m600 text-[13px]" style={{ color: sub }}>
+        <Text className="mt-1 font-m600 text-[14px]" style={{ color: sub }}>
           {clock(pos)} / {clock(dur)}
         </Text>
       </View>

@@ -40,6 +40,8 @@ export const en: Dict = {
   newMahallaSub: 'Add a service area to the list',
   mahallaNameLabel: 'Mahalla name',
   tumanLabel: 'District (optional)',
+  mahallaNamePlaceholder: 'e.g. Yoshlik mahalla',
+  tumanPlaceholder: 'e.g. Sherobod district',
   useCurrentLocation: 'Use my location as the center',
   locationHelper: 'The map will center on this point',
   gettingLocation: 'Finding your location...',

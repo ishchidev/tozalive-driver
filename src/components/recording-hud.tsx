@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Animated, Easing, View } from 'react-native';
 import { colors } from '@/theme/tokens';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useAppearance } from '@/lib/appearance';
 
 // Instrument-grade recording visuals for the mapper HUD. Pure RN Animated API
@@ -44,8 +45,14 @@ export function RecordingPulse({ size = 12, color = colors.record }: { size?: nu
  *  device is actively recording while the driver is watching the road. */
 export function RecordingFrame() {
   useAppearance();
+  // "Harakatni kamaytirish" yoqilgan bo'lsa — miltillamaydi, harakatsiz hoshiya (Pulse kabi).
+  const reduced = useReducedMotion();
   const [o] = useState(() => new Animated.Value(0.3));
   useEffect(() => {
+    if (reduced) {
+      o.setValue(0.7);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(o, { toValue: 0.85, duration: 1100, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
@@ -54,7 +61,7 @@ export function RecordingFrame() {
     );
     loop.start();
     return () => loop.stop();
-  }, [o]);
+  }, [o, reduced]);
   return (
     <Animated.View
       pointerEvents="none"

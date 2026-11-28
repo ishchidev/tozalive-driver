@@ -11,7 +11,7 @@ import { AppBar, Chip, DCard, PillButton, StateView } from '@/components/drv';
 import { QueueBanner } from '@/components/queue-banner';
 import { drv } from '@/theme/tokens';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
-import { monthsLong, t } from '@/lib/i18n';
+import { monthsLong, nameText, t } from '@/lib/i18n';
 import { useAppearance } from '@/lib/appearance';
 import { useLayout } from '@/components/layout';
 
@@ -38,7 +38,7 @@ const HistoryRow = memo(function HistoryRow({
       </View>
       <View className="mr-2 flex-1">
         <Text className="font-m700 text-[15px] leading-[21px] text-dink" numberOfLines={2}>
-          {item.mahallaName}
+          {nameText(item.mahallaName)}
         </Text>
         <Text className="mt-0.5 font-m500 text-[14px] text-ink2" numberOfLines={2}>
           {item.streetsTotal > 0 ? `${date} · ${item.streetsDone} / ${item.streetsTotal}` : date}

@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { router, useIsFocused } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { driverKeys, fetchMahallaMap } from '@/api/driver';
 import {
   fetchLandfills,
@@ -51,7 +52,7 @@ import { linkState } from '@/lib/tracking/link-state';
 import { haversineKm, pointInRings, ringsCenter, toLatLng, toPt, useStablePt, validPt, type Pt } from '@/lib/geo';
 import { fmtPlate, pctOf, pctText } from '@/lib/format';
 import { DEFAULT_CENTER, drv } from '@/theme/tokens';
-import { t, tf } from '@/lib/i18n';
+import { nameText, t, tf } from '@/lib/i18n';
 import { baseLang, getAppearance, useAppearance } from '@/lib/appearance';
 import { Pulse } from '@/components/pulse';
 import { useLayout } from '@/components/layout';
@@ -60,6 +61,9 @@ import { useLayout } from '@/components/layout';
 const COMPACT_H = 700;
 /** Chiqindixona qadamidan keyin tugmalar shuncha vaqt band turadi (ikki marta bosishdan himoya). */
 const STEP_HOLD_MS = 800;
+/** Yakunlashdan oldin navbatni yuborishga ko'pi bilan shuncha kutiladi (oflayn aylanib qolmasin). */
+const FINISH_FLUSH_MS = 5_000;
+const KEEP_AWAKE_TAG = 'driver-session';
 
 /** Ko'chalar qolganda yakunlash sabablari — ikonka + so'z, bitta bosishda tanlanadi. */
 const FINISH_REASONS: { key: FinishReason; icon: React.ComponentProps<typeof Ionicons>['name']; label: string }[] = [
@@ -115,6 +119,15 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   // Ish kuni oqimida javob faqat SHU sessiyaniki bo'lsa ishlatiladi.
   const ack = track.owner === s.id || track.ack?.sessionId === s.id ? track.ack : null;
   const link = linkState(s.gps, ack, track.blocked);
+
+  // Faol sessiya ekrani ochiq — ekran o'chmasin (ovozli ko'rsatma to'xtamasin).
+  useEffect(() => {
+    if (!focused) return;
+    activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
+    return () => {
+      deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
+    };
+  }, [focused]);
 
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [error, setError] = useState<string | null>(null);
@@ -267,7 +280,17 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   const finish = useMutation({
     mutationFn: async (why: FinishReason | undefined) => {
       // Navbatdagi ko'cha belgilari avval yuborilsin (yakunlangan sessiyaga 409 bo'lmasin).
-      await Promise.all([flushNow(), flushTrack()]);
+      let cap: ReturnType<typeof setTimeout> | undefined;
+      await Promise.all([
+        Promise.race([
+          flushNow().catch(() => {}),
+          new Promise<void>((resolve) => {
+            cap = setTimeout(resolve, FINISH_FLUSH_MS);
+          }),
+        ]),
+        flushTrack(),
+      ]);
+      if (cap) clearTimeout(cap);
       // Navbat bo'shamadi (tarmoq yo'q / server xatosi): yakunlasak, kechroq
       // yuborilgan ko'cha belgilari 409 bilan jim yo'qolardi.
       if (hasPendingForSession(s.id)) throw new Error('queued-actions');
@@ -338,7 +361,9 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
     return () => stopVoice();
   }, [focused]);
   const guideKm = toStreet && origin && guide?.entry ? (road.progress ? road.progress.leftM : haversineKm(origin, guide.entry) * 1000) : null;
-  const btnSize = compact ? 'md' : 'lg';
+  // Asosiy tugmalar doim 'lg' (54) — keksa haydovchi uchun; joy ixcham ekranda
+  // ko'cha soni shriftidan (30) olinadi.
+  const btnSize = 'lg';
   const heroSize = compact ? 'lg' : 'xl';
 
   // ── Pastki panel mazmuni ─────────────────────────────────────────────────
@@ -497,7 +522,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
     panel = (
       <>
         <RoadMetrics road={road} />
-        <BusyLine text={tf('returningTo', { name: s.mahallaName })} />
+        <BusyLine text={tf('returningTo', { name: nameText(s.mahallaName) })} />
         {canEdit ? (
           <View className="mt-1">
             <Pulse><DButton label={t.arrivedAreaBtn} size={btnSize} icon="flag-outline" onPress={() => setSheet('returned')} /></Pulse>
@@ -511,14 +536,14 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   const card = onLandfillLeg
     ? { eyebrow: t.mapTarget, color: drv.warn, title: lf?.name ?? t.headingLandfill }
     : phase === 'returning'
-      ? { eyebrow: t.mapTarget, color: drv.brandInk, title: s.mahallaName }
+      ? { eyebrow: t.mapTarget, color: drv.brandInk, title: nameText(s.mahallaName) }
       : guideStreet && guide
         ? {
             eyebrow: guide.onTarget ? t.onStreet : guide.skipped.includes(guideStreet.id) ? t.returnStreet : t.nextStreet,
             color: guide.onTarget ? drv.brandInk : drv.warnInk,
             title: guideStreet.name,
           }
-        : { eyebrow: fmtPlate(s.plate), color: drv.ink2, title: s.mahallaName };
+        : { eyebrow: fmtPlate(s.plate), color: drv.ink2, title: nameText(s.mahallaName) };
 
   const streetSheet = sheet && typeof sheet === 'object' ? sheet : null;
   const streetName = streetSheet ? s.streets.find((x) => x.id === streetSheet.street)?.name ?? '' : '';
@@ -645,7 +670,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         </View>
         <View className="mt-3.5 flex-row items-center justify-between px-1">
           <Text className="mr-3 flex-1 font-m600 text-[15px] text-ink2" numberOfLines={2}>
-            {s.mahallaName}
+            {nameText(s.mahallaName)}
           </Text>
           <Text className="font-m800 text-[15px] text-brandInk">
             {s.streetsTotal > 0 ? tf('pctDone', { n: pct }) : ''}
@@ -670,7 +695,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
       {/* Ishni yakunlash (faqat 100% yoki ko'chasiz mahalla) */}
       <Sheet open={sheet === 'finish'} onClose={() => setSheet(null)} icon="checkmark" tone="green" title={t.finishTitle}>
         <DCard className="mt-3.5 px-[18px] py-1">
-          <SumRow k={t.areaRow} v={s.mahallaName} />
+          <SumRow k={t.areaRow} v={nameText(s.mahallaName)} />
           <SumRow k={t.streetsRow} v={`${s.streetsDone} / ${s.streetsTotal}`} />
           <SumRow k={t.progress} v={pctText(s.progress, s.streetsTotal)} accent last />
         </DCard>
@@ -853,7 +878,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
 }
 
 export default function SessionScreen() {
-  useAppearance();
+  const { scheme } = useAppearance();
   const { vehicle } = useSelectedVehicle();
   const plate = vehicle?.plate ?? '';
   const q = useActiveSession(plate, { poll: true });
@@ -869,6 +894,7 @@ export default function SessionScreen() {
   if (q.isLoading) {
     return (
       <View className="flex-1 items-center justify-center bg-dbg">
+        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
         <ActivityIndicator color={drv.brandInk} size="large" />
       </View>
     );

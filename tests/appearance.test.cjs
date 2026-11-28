@@ -140,11 +140,14 @@ test('both palettes define the same colours and text stays readable (WCAG)', () 
       ['brandInk', 'surface', 4.5], ['brandInk', 'dbg', 4.5], ['brandInk', 'accentSoft', 4.5], ['accentInk', 'accentSoft', 4.5],
       ['warnInk', 'warnSoft', 4.5], ['dangerInk', 'dangerSoft', 4.5], ['infoInk', 'infoSoft', 4.5],
       ['dark', 'accent', 4.5], ['ink', 'card', 7], ['ink', 'canvas', 7], ['muted', 'card', 4.5], ['body', 'canvas', 4.5],
+      ['primaryInk', 'card', 4.5], ['primaryInk', 'canvas', 4.5], ['recordInk', 'card', 4.5], ['recordInk', 'canvas', 4.5],
+      // Kiritish maydoni / outline tugma chegarasi (WCAG 1.4.11 — 3:1).
+      ['dlineStrong', 'surface', 3], ['dlineStrong', 'pressed', 3], ['dlineStrong', 'graySoft', 3],
     ];
     for (const [fg, bg, min] of pairs) assert.ok(ratio(p[fg], p[bg]) >= min, `${mode} ${fg}/${bg} ${ratio(p[fg], p[bg]).toFixed(2)}`);
-    // Oq yozuvli tugmalar: katta qalin matn (3:1), asosiy tugma 4.5:1.
+    // Oq yozuvli tugmalar: hammasi 4.5:1 (keksa haydovchi, quyosh ostida).
     assert.ok(ratio('#FFFFFF', p.brand) >= 4.5, `${mode} white/brand`);
     assert.ok(ratio('#FFFFFF', p.dark) >= 4.5, `${mode} white/dark`);
-    for (const bg of ['danger', 'primary', 'record']) assert.ok(ratio('#FFFFFF', p[bg]) >= 3, `${mode} white/${bg}`);
+    for (const bg of ['danger', 'primary', 'record']) assert.ok(ratio('#FFFFFF', p[bg]) >= 4.5, `${mode} white/${bg}`);
   }
 });
