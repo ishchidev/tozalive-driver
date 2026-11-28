@@ -260,7 +260,7 @@ export async function fetchMahallaMap(
   mahallaId: string,
   plate?: string,
 ): Promise<MahallaMap> {
-  const res = await api.get(`/driver/mahalla/${mahallaId}`, { params: { plate } });
+  const res = await api.get(`/driver/mahalla/${encodeURIComponent(mahallaId)}`, { params: { plate } });
   return res.data as MahallaMap;
 }
 

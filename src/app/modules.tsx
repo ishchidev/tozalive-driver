@@ -1,13 +1,15 @@
-import React from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { Redirect, router } from 'expo-router';
 import { useAuth } from '@/lib/auth';
-import { AppBar, BrandLogo, DCard, type IconName } from '@/components/drv';
+import { AppBar, BrandLogo, DButton, DCard, PillButton, Sheet, type IconName } from '@/components/drv';
 import { drv } from '@/theme/tokens';
-import { t } from '@/lib/i18n';
+import { t, tf } from '@/lib/i18n';
 import { useAppearance } from '@/lib/appearance';
+import { useOfflineQueue } from '@/lib/offline-queue';
+import { getWorkday, subscribeWorkday } from '@/lib/tracking/workday';
 
 /** Rejim kartasi — haydovchi dizayn tizimida (Montserrat, drv tokenlari). */
 function ModuleCard({
@@ -34,10 +36,10 @@ function ModuleCard({
           <Ionicons name={icon} size={32} color={drv.white} />
         </View>
         <View className="flex-1">
-          <Text className="font-m800 text-[21px] leading-[26px] text-dink" style={{ letterSpacing: -0.2 }}>
+          <Text className="font-m800 text-[20px] leading-[24px] text-dink" style={{ letterSpacing: -0.2 }}>
             {title}
           </Text>
-          <Text className="mt-1 font-m500 text-[15px] leading-[22px] text-ink2" numberOfLines={2}>
+          <Text className="mt-1 font-m500 text-[14px] leading-[20px] text-ink2" numberOfLines={2}>
             {subtitle}
           </Text>
         </View>
@@ -50,11 +52,17 @@ function ModuleCard({
 export default function Modules() {
   useAppearance();
   const { user, signOut } = useAuth();
+  // Chiqish — profildagi kabi tasdiq oynasi orqali (tasodifan bosilmasin).
+  const [confirm, setConfirm] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const dayOpen = !!useSyncExternalStore(subscribeWorkday, getWorkday, getWorkday).current;
+  const { pending, failedCount, flushNow } = useOfflineQueue();
+  const unsent = pending + failedCount;
 
   // Chiqishdan keyin (yoki ruxsat o'zgarsa) bu ekran bo'sh qolib ketmasin:
   // foydalanuvchi yo'q — kirish sahifasi; bitta rejim — bosh yo'naltiruvchi.
   if (!user) return <Redirect href="/login" />;
-  if (!user.canDrive || !user.canMap) return <Redirect href="/" />;
+  if ([user.canDrive, user.canMap, user.canManage].filter(Boolean).length < 2) return <Redirect href="/" />;
 
   return (
     <View className="flex-1 bg-dbg">
@@ -62,22 +70,16 @@ export default function Modules() {
       <AppBar
         right={
           <View className="flex-row gap-2">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.settingsTitle}
-            onPress={() => router.push('/settings')}
-            className="h-12 w-12 items-center justify-center rounded-xl bg-white/15 active:opacity-70"
-          >
-            <Ionicons name="settings-outline" size={22} color={drv.white} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.signOut}
-            onPress={signOut}
-            className="h-12 w-12 items-center justify-center rounded-xl bg-white/15 active:opacity-70"
-          >
-            <Ionicons name="log-out-outline" size={22} color={drv.white} />
-          </Pressable>
+            <PillButton tone="glass" icon="settings-outline" label={t.settingsTitle} onPress={() => router.push('/settings')} />
+            <PillButton
+              tone="glass"
+              icon="log-out-outline"
+              label={t.signOut}
+              onPress={() => {
+                void flushNow();
+                setConfirm(true);
+              }}
+            />
           </View>
         }
       >
@@ -85,13 +87,21 @@ export default function Modules() {
       </AppBar>
 
       <ScrollView contentContainerStyle={{ padding: 16, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
-        <Text className="font-m600 text-[15px] text-ink2">{t.welcome}</Text>
-        <Text accessibilityRole="header" className="mb-4 mt-0.5 font-m800 text-[24px] text-dink" style={{ letterSpacing: -0.3 }}>
+        <Text className="font-m600 text-[14px] text-ink2">{t.welcome}</Text>
+        <Text accessibilityRole="header" className="mb-4 mt-0.5 font-m800 text-[22px] text-dink" style={{ letterSpacing: -0.3 }}>
           {t.chooseModule}
         </Text>
 
         {/* Kartalar foydalanuvchi ruxsatiga ko'ra (defense-in-depth) — bu ekranga
             odatda ikkala ruxsat bilan kelinadi, lekin baribir gate qilamiz. */}
+        {user.canManage ? (
+          <ModuleCard
+            title={t.adminCardTitle}
+            subtitle={t.adminCardSub}
+            icon="speedometer"
+            onPress={() => router.push('/admin')}
+          />
+        ) : null}
         {user.canDrive ? (
           <ModuleCard
             title={t.driverCardTitle}
@@ -109,6 +119,38 @@ export default function Modules() {
           />
         ) : null}
       </ScrollView>
+
+      <Sheet open={confirm} onClose={() => setConfirm(false)} icon="log-out-outline" tone="red" title={t.signOutConfirmTitle}>
+        {dayOpen ? (
+          <View accessibilityRole="alert" className="mt-3.5 rounded-dlg border border-warnLine bg-warnSoft p-4">
+            <Text className="font-m700 text-[15px] leading-[21px] text-warnInk">{t.signOutEndsDay}</Text>
+          </View>
+        ) : null}
+        {unsent > 0 ? (
+          <View accessibilityRole="alert" className="mt-3.5 rounded-dlg border border-warnLine bg-warnSoft p-4">
+            <Text className="font-m700 text-[15px] leading-[21px] text-warnInk">{tf('signOutPending', { n: unsent })}</Text>
+          </View>
+        ) : null}
+        <View className="mt-5">
+          <DButton
+            label={t.signOutConfirmYes}
+            variant="danger"
+            size="xl"
+            loading={leaving}
+            onPress={() => {
+              if (leaving) return;
+              setLeaving(true);
+              void signOut().finally(() => {
+                setLeaving(false);
+                setConfirm(false);
+              });
+            }}
+          />
+          <View className="mt-1.5">
+            <DButton label={t.cancel} variant="ghost" size="md" haptic={false} disabled={leaving} onPress={() => setConfirm(false)} />
+          </View>
+        </View>
+      </Sheet>
     </View>
   );
 }

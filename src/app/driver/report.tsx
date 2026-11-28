@@ -83,13 +83,13 @@ function RecentReport({ r }: { r: DriverReport }) {
     >
       <View className="flex-row items-start">
         <View
-          className="mr-3 h-11 w-11 items-center justify-center rounded-xl"
+          className="mr-3 h-12 w-12 items-center justify-center rounded-dsm"
           style={{ backgroundColor: REPORT_STATUS_ICON[r.status].bg }}
         >
-          <Ionicons name={cat?.icon ?? 'alert-circle-outline'} size={21} color={REPORT_STATUS_ICON[r.status].fg} />
+          <Ionicons name={cat?.icon ?? 'alert-circle-outline'} size={24} color={REPORT_STATUS_ICON[r.status].fg} />
         </View>
         <View className="mr-2 flex-1 self-center">
-          <Text className="font-m700 text-[16px] text-dink" numberOfLines={1}>
+          <Text className="font-m700 text-[15px] text-dink" numberOfLines={1}>
             {cat?.label ?? r.category}
           </Text>
           <Text className="mt-0.5 font-m500 text-[14px] text-ink2" numberOfLines={2}>
@@ -105,7 +105,7 @@ function RecentReport({ r }: { r: DriverReport }) {
           color={unread > 0 ? drv.danger : drv.brandInk}
         />
         <Text
-          className="ml-2 flex-1 font-m700 text-[15px]"
+          className="ml-2 flex-1 font-m700 text-[14px]"
           style={{ color: unread > 0 ? drv.dangerInk : drv.brandInk }}
           numberOfLines={1}
         >
@@ -141,7 +141,7 @@ function Option({ label, icon, selected, onPress }: { label: string; icon?: Icon
         {selected ? <View className="h-3.5 w-3.5 rounded-full bg-brand" /> : null}
       </View>
       {icon ? <Ionicons name={icon} size={24} color={selected ? drv.brandInk : drv.ink2} style={{ marginLeft: 12 }} /> : null}
-      <Text className="ml-3 flex-1 font-m600 text-[16px] text-dink">{label}</Text>
+      <Text className="ml-3 flex-1 font-m600 text-[15px] text-dink">{label}</Text>
     </Pressable>
   );
 }
@@ -296,17 +296,17 @@ function DriverReportInner() {
               bg={queued ? drv.warnSoft : breakdown ? drv.dangerSoft : drv.accentSoft}
               color={queued ? drv.warn : breakdown ? drv.danger : drv.brandInk}
             />
-            <Text accessibilityRole="header" className="mt-4 text-center font-m800 text-[24px] text-dink" style={{ letterSpacing: -0.4 }}>
+            <Text accessibilityRole="header" className="mt-4 text-center font-m800 text-[22px] text-dink" style={{ letterSpacing: -0.4 }}>
               {queued ? t.reportQueuedTitle : breakdown ? t.breakdownSentTitle : t.reportSentTitle}
             </Text>
-            <Text className="mt-1.5 text-center font-m600 text-[15px] text-ink2">
+            <Text className="mt-1.5 text-center font-m600 text-[14px] text-ink2">
               {queued ? t.reportQueuedSub : breakdown ? t.breakdownSentSub : t.reportSentSub}
             </Text>
           </View>
 
           <DCard className="mt-6 px-[18px] py-1">
             <View className="flex-row items-center justify-between border-b border-dline py-3.5">
-              <Text className="font-m600 text-[16px] text-ink2">{t.vehicleLine}</Text>
+              <Text className="font-m600 text-[15px] text-ink2">{t.vehicleLine}</Text>
               <Chip label={breakdown ? `${fmtPlate(plate)} · ${t.brokenWord}` : fmtPlate(plate)} tone={breakdown ? 'red' : 'gray'} />
             </View>
             <SumRow k={breakdown ? t.breakdownType : t.reportTypeRow} v={sent.label} />
@@ -314,7 +314,7 @@ function DriverReportInner() {
             {pct != null ? <SumRow k={t.doneProgressRow} v={`${pct}%`} accent /> : null}
             {session ? (
               <View className="flex-row items-center justify-between border-b border-dline py-3.5">
-                <Text className="font-m600 text-[16px] text-ink2">{t.reportStatusRow}</Text>
+                <Text className="font-m600 text-[15px] text-ink2">{t.reportStatusRow}</Text>
                 <Chip label={t.taskSaved} tone="green" />
               </View>
             ) : null}
@@ -325,7 +325,7 @@ function DriverReportInner() {
             <View className="mt-3 flex-row items-center rounded-dlg border border-infoLine bg-infoSoft p-4">
               <ActivityIndicator color={drv.info} size="small" />
               <View className="ml-3 flex-1">
-                <Text className="font-m800 text-[16px] text-infoInk">{breakdown ? t.dispatcherWaiting : t.reportWaiting}</Text>
+                <Text className="font-m800 text-[15px] text-infoInk">{breakdown ? t.dispatcherWaiting : t.reportWaiting}</Text>
                 <Text className="mt-0.5 font-m600 text-[14px] text-infoInk">{session ? t.noRestartNeeded : t.reportWaitingHint}</Text>
               </View>
             </View>
@@ -364,7 +364,7 @@ function DriverReportInner() {
       >
         {!breakdown && replied.length > 0 ? (
           <View className="mb-4">
-            <Text accessibilityRole="header" className="mb-2.5 font-m800 text-[17px] text-dangerInk">
+            <Text accessibilityRole="header" className="mb-2.5 font-m800 text-[16px] text-dangerInk">
               {t.repliesTitle}
             </Text>
             {replied.map((r) => <RecentReport key={r.id} r={r} />)}
@@ -380,7 +380,7 @@ function DriverReportInner() {
         >
           <Ionicons name={breakdown ? 'warning-outline' : 'bus-outline'} size={22} color={breakdown ? drv.danger : drv.brandInk} />
           <View className="ml-2.5 flex-1">
-            <Text className="font-m800 text-[16px] leading-[23px] text-dink" numberOfLines={2}>
+            <Text className="font-m800 text-[15px] leading-[21px] text-dink" numberOfLines={2}>
               {t.vehicleLine} {fmtPlate(plate)}
               {context ? ` · ${context.mahallaName}` : ''}
             </Text>
@@ -438,7 +438,7 @@ function DriverReportInner() {
             maxLength={900}
             multiline
             textAlignVertical="top"
-            className="min-h-[72px] rounded-dmd border-[1.5px] border-dline bg-surface px-3.5 py-3 font-m500 text-[16px] text-dink"
+            className="min-h-[72px] rounded-dmd border-[1.5px] border-dline bg-surface px-3.5 py-3 font-m500 text-[15px] text-dink"
           />
         </View>
 
@@ -458,16 +458,16 @@ function DriverReportInner() {
           <View className="h-9 w-9 items-center justify-center rounded-full bg-surface">
             <Ionicons name={attachLoc ? 'location' : 'location-outline'} size={20} color={attachLoc ? drv.brandInk : drv.ink2} />
           </View>
-          <Text className="ml-3 mr-3 flex-1 font-m600 text-[16px] text-dink">{t.attachLocation}</Text>
+          <Text className="ml-3 mr-3 flex-1 font-m600 text-[15px] text-dink">{t.attachLocation}</Text>
           <Toggle value={attachLoc} on={drv.brandInk} off={drv.ink3} />
         </Pressable>
 
         {!breakdown && !(replied.length > 0 && others.length === 0) ? (
           <>
             <View className="mb-2.5 mt-7 flex-row items-center justify-between">
-              <Text accessibilityRole="header" className="font-m700 text-[15px] text-ink2">{t.recentReports}</Text>
+              <Text accessibilityRole="header" className="font-m700 text-[14px] text-ink2">{t.recentReports}</Text>
               {/* Ro'yxat faqat shu mashinaniki — raqami ko'rinib tursin. */}
-              <Text className="font-m800 text-[15px] text-dink">{fmtPlate(plate)}</Text>
+              <Text className="font-m800 text-[14px] text-dink">{fmtPlate(plate)}</Text>
             </View>
             {reports.isLoading ? (
               <ActivityIndicator color={drv.brandInk} />
@@ -476,7 +476,7 @@ function DriverReportInner() {
                 <StateView icon="cloud-offline-outline" tone="red" title={t.loadFailed} action={t.retry} onAction={() => reports.refetch()} />
               </DCard>
             ) : others.length === 0 ? (
-              <Text className="font-m500 text-[15px] text-ink2">{t.noReports}</Text>
+              <Text className="font-m500 text-[14px] text-ink2">{t.noReports}</Text>
             ) : (
               others.map((r) => <RecentReport key={r.id} r={r} />)
             )}
@@ -491,7 +491,7 @@ function DriverReportInner() {
         {error ? (
           <View accessibilityRole="alert" className="mb-2.5 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-2.5">
             <Ionicons name="alert-circle" size={17} color={drv.danger} />
-            <Text className="ml-2 flex-1 font-m600 text-[15px] text-dangerInk">{error}</Text>
+            <Text className="ml-2 flex-1 font-m600 text-[14px] text-dangerInk">{error}</Text>
           </View>
         ) : null}
         <View className="w-full self-center" style={{ maxWidth: 648 }}>

@@ -7,15 +7,28 @@ import { locationPermission } from '@/lib/location-permission';
 /** Joylashuv nega kelmayapti: ruxsat berilmagan yoki telefonda GPS o'chiq. */
 export type LocationBlock = 'permission' | 'off';
 
+/** Harakat: tezlik (m/s) va aniqlik (m); telefon bermasa null. */
+export interface Motion {
+  speed: number | null;
+  accuracy: number | null;
+  at: number;
+}
+
 /** Haydovchi telefonining joylashuvi — faqat ekran ochiq paytida (foreground).
  *  Ruxsat berilmasa `me` null qoladi; `blocked` sababini, `fix` esa uni
  *  tuzatish yo'lini (ruxsat so'rash / sozlamalarni ochish) beradi. */
-export function useMyLocation(enabled = true): {
+export function useMyLocation(
+  enabled = true,
+  /** Yo'l ko'rsatish: har soniyada, eng aniq rejimda (batareya ko'proq ketadi). */
+  fast = false,
+): {
   me: LatLng | null;
+  motion: Motion | null;
   blocked: LocationBlock | null;
   fix: () => void;
 } {
   const [me, setMe] = useState<LatLng | null>(null);
+  const [motion, setMotion] = useState<Motion | null>(null);
   const [blocked, setBlocked] = useState<LocationBlock | null>(null);
   /** Oshirilsa — ruxsat va GPS qayta tekshiriladi. */
   const [attempt, setAttempt] = useState(0);
@@ -45,9 +58,18 @@ export function useMyLocation(enabled = true): {
         if (!active) return;
         setBlocked(null);
         const s = await Location.watchPositionAsync(
-          { accuracy: Location.Accuracy.High, distanceInterval: 10, timeInterval: 5000 },
+          fast
+            ? { accuracy: Location.Accuracy.BestForNavigation, distanceInterval: 3, timeInterval: 1000 }
+            : { accuracy: Location.Accuracy.High, distanceInterval: 10, timeInterval: 5000 },
           (pos) => {
-            if (active) setMe({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+            if (!active) return;
+            const { speed, accuracy } = pos.coords;
+            setMe({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+            setMotion({
+              speed: speed != null && speed >= 0 && speed < 70 ? speed : null,
+              accuracy: accuracy != null && accuracy >= 0 ? accuracy : null,
+              at: pos.timestamp || Date.now(),
+            });
           },
         );
         if (!active) s.remove();
@@ -62,8 +84,9 @@ export function useMyLocation(enabled = true): {
       // Ekran fokusdan chiqsa eski nuqta saqlanmaydi: qaytganda "hududdasiz"
       // eski joylashuv bilan noto'g'ri aniqlanmasin — yangi fix kutiladi.
       setMe(null);
+      setMotion(null);
     };
-  }, [enabled, attempt]);
+  }, [enabled, attempt, fast]);
 
   // Sozlamalardan qaytganda o'zi qayta tekshiradi — haydovchi hech narsa bosmaydi.
   useEffect(() => {
@@ -93,5 +116,5 @@ export function useMyLocation(enabled = true): {
     })();
   }, [blocked]);
 
-  return { me, blocked, fix };
+  return { me, motion, blocked, fix };
 }

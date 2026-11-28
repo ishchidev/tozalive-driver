@@ -9,7 +9,7 @@ import { driverKeys, fetchSchedule, type WeekDay } from '@/api/driver';
 import { useSelectedVehicle } from '@/lib/selected-vehicle';
 import { AppBar, Chip, DCard, StateView } from '@/components/drv';
 import { drv } from '@/theme/tokens';
-import { t, weekdayFull, weekdayShort } from '@/lib/i18n';
+import { nameText, t, weekdayFull, weekdayShort } from '@/lib/i18n';
 import { fmtPlate } from '@/lib/format';
 import { serviceDate } from '@/lib/queue-store';
 import { useAppearance } from '@/lib/appearance';
@@ -96,7 +96,7 @@ function DriverScheduleScreen() {
                   <Text className="font-m700 text-[14px]" style={{ color: fg }} numberOfLines={1}>
                     {weekdayShort(w.day)}
                   </Text>
-                  <Text className="mt-0.5 font-m800 text-[21px] leading-[26px]" style={{ color: isToday ? drv.accent : fg }}>
+                  <Text className="mt-0.5 font-m800 text-[20px] leading-[24px]" style={{ color: isToday ? drv.accent : fg }}>
                     {active ? w.count : '–'}
                   </Text>
                 </View>
@@ -124,7 +124,7 @@ function DriverScheduleScreen() {
                   style={isToday ? { backgroundColor: drv.accentSoft } : undefined}
                 >
                   <View className="flex-row items-center">
-                    <Text className="font-m800 text-[17px]" style={{ color: isToday ? drv.brandInk : drv.ink }}>
+                    <Text className="font-m800 text-[16px]" style={{ color: isToday ? drv.brandInk : drv.ink }}>
                       {weekdayFull(entry.day)}
                     </Text>
                     <Text className="ml-2 font-m600 text-[14px] text-ink2">
@@ -139,7 +139,7 @@ function DriverScheduleScreen() {
                     <Pressable
                       key={s.mahallaServiceId}
                       accessibilityRole="button"
-                      accessibilityLabel={s.mahallaName}
+                      accessibilityLabel={nameText(s.mahallaName)}
                       disabled={!s.mahallaId}
                       onPress={() => {
                         if (!s.mahallaId) return;
@@ -157,8 +157,8 @@ function DriverScheduleScreen() {
                         <Text className="font-m800 text-[14px] text-brandInk">{i + 1}</Text>
                       </View>
                       <View className="flex-1 pr-2">
-                        <Text className="font-m700 text-[16px] leading-[22px] text-dink" numberOfLines={2}>
-                          {s.mahallaName}
+                        <Text className="font-m700 text-[15px] leading-[20px] text-dink" numberOfLines={2}>
+                          {nameText(s.mahallaName)}
                         </Text>
                         {s.tuman ? (
                           <Text className="font-m500 text-[14px] text-ink2" numberOfLines={1}>
@@ -178,7 +178,7 @@ function DriverScheduleScreen() {
             <View className="mt-1 flex-row items-center rounded-dmd border border-dline bg-surface px-4 py-3.5">
               <Ionicons name="moon-outline" size={20} color={drv.ink2} />
               <Text className="ml-2 font-m700 text-[14px] text-ink2">{t.restDayInline}</Text>
-              <Text className="ml-2 flex-1 text-right font-m600 text-[15px] text-ink2">
+              <Text className="ml-2 flex-1 text-right font-m600 text-[14px] text-ink2">
                 {restDays.map((r) => weekdayShort(r.day)).join(' · ')}
               </Text>
             </View>

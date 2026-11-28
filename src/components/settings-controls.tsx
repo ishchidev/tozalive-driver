@@ -39,7 +39,7 @@ function Choice({
     >
       {icon ? <Ionicons name={icon} size={26} color={selected ? drv.brandInk : drv.ink2} /> : null}
       <Text
-        className={`text-center font-m700 leading-[20px] ${icon ? 'mt-1.5' : ''}`}
+        className={`text-center font-m700 leading-[19px] ${icon ? 'mt-1.5' : ''}`}
         style={{ color: selected ? drv.accentInk : drv.ink, fontSize: width < 350 ? 13.5 : 15 }}
         numberOfLines={1}
         adjustsFontSizeToFit
@@ -53,9 +53,14 @@ function Choice({
 export function LanguagePicker({ compact }: { compact?: boolean }) {
   const { lang } = useAppearance();
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={t.language} className="flex-row gap-2">
-      {LANGS.map((l) => (
-        <Choice key={l.code} label={l.label} compact={compact} selected={lang === l.code} onPress={() => setLang(l.code)} />
+    // To'rt til — 2×2: "O‘zbekcha" / "Ўзбекча" tor telefonda ham to'liq o'qiladi.
+    <View accessibilityRole="radiogroup" accessibilityLabel={t.language} className="gap-2">
+      {[LANGS.slice(0, 2), LANGS.slice(2)].map((row, i) => (
+        <View key={i} className="flex-row gap-2">
+          {row.map((l) => (
+            <Choice key={l.code} label={l.label} compact={compact} selected={lang === l.code} onPress={() => setLang(l.code)} />
+          ))}
+        </View>
       ))}
     </View>
   );
@@ -68,7 +73,7 @@ export function LanguageWelcome() {
     <View className="w-full" accessibilityRole="radiogroup">
       <View accessible accessibilityRole="header" className="mb-6">
         {LANGS.map((l) => (
-          <Text key={l.code} className="text-center font-m700 text-[18px] leading-[27px] text-dink">
+          <Text key={l.code} className="text-center font-m700 text-[17px] leading-[25px] text-dink">
             {l.ask}
           </Text>
         ))}
@@ -84,7 +89,7 @@ export function LanguageWelcome() {
           }}
           className="mb-3 min-h-[76px] flex-row items-center justify-between rounded-dlg border-[1.5px] border-dline bg-surface px-5 active:border-brandInk active:bg-accentSoft"
         >
-          <Text className="font-m800 text-[22px] text-dink">{l.label}</Text>
+          <Text className="font-m800 text-[20px] text-dink">{l.label}</Text>
           <Ionicons name="chevron-forward" size={26} color={drv.brandInk} />
         </Pressable>
       ))}

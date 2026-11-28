@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import type { LatLng, LngLat, ServiceStreet } from '@/api/mapping';
@@ -25,6 +25,8 @@ export interface MapSessionStreet {
   id: string;
   path: LngLat[];
   done: boolean;
+  /** Ovozli yo'l ko'rsatish: keyingi (sariq) yoki qolib ketgan (to'q sariq) ko'cha. */
+  mark?: 'next' | 'skipped' | null;
 }
 
 interface Props {
@@ -120,6 +122,8 @@ export function parseEditPath(data: unknown): LngLat[] | null {
 // the key's allowed referrers in Google Cloud Console (or unrestrict the key).
 const MAPS_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';
 const MAPS_REFERRER = process.env.EXPO_PUBLIC_MAPS_REFERRER ?? 'https://tozalive.uz';
+/** Shu vaqt ichida 'ready' kelmasa — "Xarita ochilmadi" + qayta urinish. */
+const MAP_LOAD_TIMEOUT_MS = 25000;
 
 function streetToPath(s: ServiceStreet): LatLng[] {
   return smoothStreet(s.coordinates ?? []).map(([lng, lat]) => ({ latitude: lat, longitude: lng }));
@@ -180,11 +184,12 @@ function buildHtml(center: LatLng): string {
       && p.lat >= -90 && p.lat <= 90 && p.lng >= -180 && p.lng <= 180
       && !(Math.abs(p.lat) < 1e-7 && Math.abs(p.lng) < 1e-7); }
     function clean(arr){ return (arr || []).filter(ok); }
-    function gmErr(){ document.getElementById('err').style.display = 'flex'; post('error', 'gm_auth'); }
-    window.gm_authFailure = gmErr;
+    // 'auth' — kalit/referrer rad etildi (qayta urinish yordam bermaydi); 'net' — skript yuklanmadi.
+    function gmErr(kind){ document.getElementById('err').style.display = 'flex'; post('error', kind === 'auth' ? 'auth' : 'net'); }
+    window.gm_authFailure = function(){ gmErr('auth'); };
 
     function initMap(){
-      if (!window.google || !google.maps){ gmErr(); return; }
+      if (!window.google || !google.maps){ gmErr('net'); return; }
       map = new google.maps.Map(document.getElementById('map'), {
         center: CENTER, zoom: 17, mapTypeId: 'hybrid', tilt: 0,
         disableDefaultUI: true, gestureHandling: 'greedy', clickableIcons: false,
@@ -484,8 +489,11 @@ function buildHtml(center: LatLng): string {
         var path = clean(st.path);
         if (path.length < 2) return;
         seen[st.id] = true;
-        // Qolgan — oq, bajarilgan — yashil; ikkalasi ham to'q hoshiyada (surat ustida ajralsin).
-        var color = st.done ? '#22E584' : '#FFFFFF', casing = st.done ? '#053B21' : '#14241C';
+        // Qolgan — oq, bajarilgan — yashil; keyingisi — sariq, qolib ketgani — to'q sariq;
+        // hammasi to'q hoshiyada (surat ustida ajralsin).
+        var mark = st.done ? null : st.mark;
+        var color = st.done ? '#22E584' : mark === 'next' ? '#FFD400' : mark === 'skipped' ? '#FF7A1A' : '#FFFFFF';
+        var casing = st.done ? '#053B21' : mark ? '#2B1A00' : '#14241C';
         var e = streetMap[st.id];
         if (!e){
           e = {
@@ -501,8 +509,8 @@ function buildHtml(center: LatLng): string {
         } else {
           e.casing.setPath(path); e.line.setPath(path); e.hit.setPath(path);
         }
-        e.casing.setOptions({ strokeColor: casing, strokeWeight: st.done ? 11 : 8 });
-        e.line.setOptions({ strokeColor: color, strokeWeight: st.done ? 7 : 4.5 });
+        e.casing.setOptions({ strokeColor: casing, strokeWeight: st.done || mark ? 11 : 8, zIndex: mark ? 6 : 3 });
+        e.line.setOptions({ strokeColor: color, strokeWeight: st.done || mark ? 7 : 4.5, zIndex: mark ? 7 : 4 });
       });
       Object.keys(streetMap).forEach(function(id){
         if (seen[id]) return;
@@ -628,11 +636,26 @@ function buildHtml(center: LatLng): string {
 
     var s = document.createElement('script');
     s.src = 'https://maps.googleapis.com/maps/api/js?key=${MAPS_KEY}&callback=initMap&loading=async';
-    s.async = true; s.onerror = gmErr;
+    s.async = true; s.onerror = function(){ gmErr('net'); };
     document.head.appendChild(s);
   </script>
 </body>
 </html>`;
+}
+
+/**
+ * Xarita sahifasi o'z joyidan ketmasin: Google logotipi / "Shartlar" / "Xato
+ * haqida xabar" havolalari WebView ichida ochilsa xarita yo'qoladi va orqaga
+ * qaytish yo'q. Asosiy ramkadagi begona manzil tashqi brauzerda ochiladi;
+ * iframe va resurslar (plitkalar, skriptlar) cheklanmaydi.
+ */
+function allowMapNavigation(req: { url: string; isTopFrame?: boolean }): boolean {
+  const url = req.url || '';
+  if (req.isTopFrame === false) return true;
+  if (url === 'about:blank' || url.startsWith('data:')) return true;
+  if (url === MAPS_REFERRER || url.startsWith(`${MAPS_REFERRER.replace(/\/$/, '')}/`)) return true;
+  if (/^https:\/\//i.test(url)) void Linking.openURL(url).catch(() => {});
+  return false;
 }
 
 export function MapCanvas({
@@ -670,7 +693,10 @@ export function MapCanvas({
   const webRef = useRef<WebViewHandle | null>(null);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(false);
+  /** null — hammasi joyida; 'net' — internet/yuklanmadi; 'auth' — kalit rad etildi. */
+  const [failed, setFailed] = useState<null | 'net' | 'auth'>(null);
+  /** Har qayta yuklashda yangilanadi — yuklash taymeri qaytadan boshlanadi. */
+  const [attempt, setAttempt] = useState(0);
   /** Web: iframe qayta yuklash uchun kalit. */
   const [frameKey, setFrameKey] = useState(0);
 
@@ -698,7 +724,7 @@ export function MapCanvas({
       follow: !!follow,
       vehicle: vehicle ? { lat: vehicle.latitude, lng: vehicle.longitude } : null,
       me: me ? { lat: me.latitude, lng: me.longitude } : null,
-      streets: (streets ?? []).map((st) => ({ id: st.id, done: st.done, path: toMapPoints(smoothStreet(st.path)) })),
+      streets: (streets ?? []).map((st) => ({ id: st.id, done: st.done, mark: st.mark ?? null, path: toMapPoints(smoothStreet(st.path)) })),
       tappable: !!onStreetPress,
       target: target ?? null,
       route: route ?? null,
@@ -799,20 +825,28 @@ export function MapCanvas({
   /** WebView jarayoni tizim tomonidan o'chirildi (fondan qaytish) — qayta yuklaymiz. */
   const reloadMap = () => {
     setReady(false);
-    setFailed(false);
+    setFailed(null);
+    setAttempt((n) => n + 1);
     if (Platform.OS === 'web') setFrameKey((k) => k + 1);
     else (webRef.current as unknown as { reload?: () => void } | null)?.reload?.();
   };
 
-  /** Xarita yuklanmadi (internet yo'q) — sabab va bitta "Qayta urinish" tugmasi. */
+  // Google skripti hech javob bermasa (sekin/uzilgan internet) spinner abadiy aylanmasin.
+  useEffect(() => {
+    if (ready || failed || !MAPS_KEY) return undefined;
+    const id = setTimeout(() => setFailed('net'), MAP_LOAD_TIMEOUT_MS);
+    return () => clearTimeout(id);
+  }, [ready, failed, attempt]);
+
+  /** Xarita yuklanmadi — sabab va bitta "Qayta urinish" tugmasi. */
   const failedView = failed ? (
     <View accessibilityRole="alert" className="absolute inset-0 items-center justify-center bg-canvas px-8">
       <Ionicons name="cloud-offline-outline" size={44} color={drv.ink2} />
-      <Text className="mt-3 text-center font-m800 text-[20px]" style={{ color: drv.ink }}>
+      <Text className="mt-3 text-center font-m800 text-[19px]" style={{ color: drv.ink }}>
         {t.mapFailedTitle}
       </Text>
-      <Text className="mt-1.5 text-center font-m600 text-[15px] leading-[22px]" style={{ color: drv.ink2 }}>
-        {t.mapFailedText}
+      <Text className="mt-1.5 text-center font-m600 text-[14px] leading-[20px]" style={{ color: drv.ink2 }}>
+        {failed === 'auth' ? t.mapNotSetUp : t.mapFailedText}
       </Text>
       <Pressable
         accessibilityRole="button"
@@ -822,7 +856,7 @@ export function MapCanvas({
         style={{ backgroundColor: drv.brand }}
       >
         <Ionicons name="refresh" size={22} color="#FFFFFF" />
-        <Text className="ml-2.5 font-m800 text-[17px] text-white">{t.retry}</Text>
+        <Text className="ml-2.5 font-m800 text-[16px] text-white">{t.retry}</Text>
       </Pressable>
     </View>
   ) : null;
@@ -848,10 +882,10 @@ export function MapCanvas({
       const msg = JSON.parse(raw);
       if (msg.type === 'ready') {
         setReady(true);
-        setFailed(false);
+        setFailed(null);
         applyState(stateRef.current);
       }
-      if (msg.type === 'error') setFailed(true);
+      if (msg.type === 'error') setFailed(msg.data === 'auth' ? 'auth' : 'net');
       if (msg.type === 'street' && typeof msg.data === 'string') pressRef.current?.(msg.data);
       if (msg.type === 'saved' && typeof msg.data === 'string') savedPressRef.current?.(msg.data);
       if (msg.type === 'routes' && typeof msg.data?.id === 'string') {
@@ -875,10 +909,10 @@ export function MapCanvas({
     return (
       <View className="flex-1 items-center justify-center bg-canvas px-8">
         {/* Sozlash xatosi (EXPO_PUBLIC_GOOGLE_MAPS_API_KEY yo'q) — haydovchiga oddiy tilda. */}
-        <Text className="text-center font-m700 text-[17px]" style={{ color: drv.ink }}>
+        <Text className="text-center font-m700 text-[16px]" style={{ color: drv.ink }}>
           {t.mapFailedTitle}
         </Text>
-        <Text className="mt-1.5 text-center font-m600 text-[15px] leading-[22px]" style={{ color: drv.ink2 }}>
+        <Text className="mt-1.5 text-center font-m600 text-[14px] leading-[20px]" style={{ color: drv.ink2 }}>
           {t.mapNotSetUp}
         </Text>
       </View>
@@ -899,7 +933,7 @@ export function MapCanvas({
         {!ready && !failed && (
           <View className="absolute inset-0 items-center justify-center bg-canvas" pointerEvents="none">
             <ActivityIndicator color={colors.primary} />
-            <Text className="mt-2 font-m600 text-[15px] text-muted">{t.mapLoading}</Text>
+            <Text className="mt-2 font-m600 text-[14px] text-muted">{t.mapLoading}</Text>
           </View>
         )}
         {failedView}
@@ -911,8 +945,9 @@ export function MapCanvas({
     <View className="flex-1 bg-canvas">
       <MapWebView
         ref={webRef}
-        originWhitelist={['*']}
+        originWhitelist={['https://*', 'about:*']}
         source={{ html, baseUrl: MAPS_REFERRER }}
+        onShouldStartLoadWithRequest={allowMapNavigation}
         onMessage={onMessage}
         onContentProcessDidTerminate={reloadMap}
         onRenderProcessGone={reloadMap}
@@ -927,7 +962,7 @@ export function MapCanvas({
       {!ready && !failed && (
         <View className="absolute inset-0 items-center justify-center bg-canvas">
           <ActivityIndicator color={colors.primary} />
-          <Text className="mt-2 font-m600 text-[15px] text-muted">{t.mapLoading}</Text>
+          <Text className="mt-2 font-m600 text-[14px] text-muted">{t.mapLoading}</Text>
         </View>
       )}
       {failedView}

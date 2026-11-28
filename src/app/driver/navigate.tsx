@@ -45,7 +45,9 @@ import { useRoadRoute } from '@/lib/use-road-route';
 import { fmtKm } from '@/lib/format';
 import { DEFAULT_CENTER, drv } from '@/theme/tokens';
 import { t, tf } from '@/lib/i18n';
-import { useAppearance } from '@/lib/appearance';
+import { baseLang, getAppearance, useAppearance } from '@/lib/appearance';
+import { createAnnouncer } from '@/lib/nav-voice';
+import { sayCue, setVoiceEnabled, stopVoice, useVoiceEnabled } from '@/lib/nav-voice-player';
 
 /** Chegara bo'lmasa — markazdan shu radius ichida "hududga kirdi" deb olinadi. */
 const ARRIVE_RADIUS_KM = 0.3;
@@ -77,7 +79,8 @@ export default function NavigateToArea() {
     refetchInterval: focused ? 10000 : false,
     refetchIntervalInBackground: false,
   });
-  const { me, blocked: gpsBlocked, fix: fixGps } = useMyLocation(focused);
+  // Yo'l ko'rsatish: har soniyada joylashuv (ovozli ko'rsatma kechikmasin).
+  const { me, motion, blocked: gpsBlocked, fix: fixGps } = useMyLocation(focused, true);
 
   const boundary = useMemo(() => map.data?.mahalla.boundary ?? [], [map.data?.mahalla.boundary]);
   const name = stop?.mahallaName ?? map.data?.mahalla.nomi ?? '';
@@ -97,12 +100,40 @@ export default function NavigateToArea() {
     [phonePt, vehiclePt],
   );
 
-  const road = useRoadRoute(origin, dest, focused);
+  const road = useRoadRoute(origin, dest, focused, motion?.accuracy ?? null);
   /** Yurish rejimi: xarita haydovchi ortidan boradi, tepada keyingi burilish. */
   const [driving, setDriving] = useState(false);
   const [overview, setOverview] = useState(0);
   const navigating = driving && road.exact && !!phonePt;
   useKeepAwake('driver-navigate', { suppressDeactivateWarnings: true });
+
+  // Ovozli ko'rsatma: haqiqiy yo'l va telefon joylashuvi bo'lsa — "Yo'l ko'rsatish"
+  // bosilmagan bo'lsa ham (keksa haydovchi ekranga qaramasdan eshitsin).
+  const voiceOn = useVoiceEnabled();
+  const guiding = focused && road.exact && !!phonePt && !!road.routeKey;
+  const announcer = useRef(createAnnouncer());
+  const greeted = useRef(false);
+  useEffect(() => {
+    if (!guiding || !road.progress || !road.routeKey) return;
+    const lang = baseLang(getAppearance().lang);
+    if (!greeted.current) {
+      greeted.current = true;
+      sayCue({ kind: 'start' }, lang);
+    }
+    const cue = announcer.current({
+      routeId: road.routeKey,
+      leftM: road.progress.leftM,
+      next: road.progress.next,
+      speed: motion?.speed ?? null,
+      off: road.off,
+      now: Date.now(),
+    });
+    if (cue) sayCue(cue, lang);
+  }, [guiding, road.progress, road.routeKey, road.off, motion?.speed]);
+  useEffect(() => {
+    if (!focused) stopVoice();
+    return () => stopVoice();
+  }, [focused]);
 
   // "Hududdasiz" FAQAT telefon joylashuvi bo'yicha: mashina hududda turib,
   // haydovchi boshqa joydan ishni boshlay olmasin (server ham tekshiradi).
@@ -132,6 +163,7 @@ export default function NavigateToArea() {
     if (inside && !unmapped && !autoShown.current && focused) {
       autoShown.current = true;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      sayCue({ kind: 'area' }, baseLang(getAppearance().lang));
       setSheet('gps');
     }
   }, [inside, unmapped, focused]);
@@ -193,14 +225,27 @@ export default function NavigateToArea() {
     return (
       <View className="flex-1 justify-center bg-dbg p-4" style={{ paddingTop: insets.top }}>
         <DCard>
-          <StateView
-            icon="search-outline"
-            title={shift.isError ? t.serverErrTitle : t.taskNotFoundTitle}
-            text={shift.isError ? t.serverErrSub : t.taskNotFoundSub}
-            action={t.toHome}
-            actionIcon="home"
-            onAction={() => router.dismissTo('/driver')}
-          />
+          {shift.isError ? (
+            <StateView
+              icon="cloud-offline-outline"
+              tone="red"
+              title={t.serverErrTitle}
+              text={t.serverErrSub}
+              action={t.retry}
+              onAction={() => void shift.refetch()}
+              secondary={t.toHome}
+              onSecondary={() => router.dismissTo('/driver')}
+            />
+          ) : (
+            <StateView
+              icon="search-outline"
+              title={t.taskNotFoundTitle}
+              text={t.taskNotFoundSub}
+              action={t.toHome}
+              actionIcon="home"
+              onAction={() => router.dismissTo('/driver')}
+            />
+          )}
         </DCard>
       </View>
     );
@@ -244,6 +289,18 @@ export default function NavigateToArea() {
             style={{ position: 'absolute', left: 14, bottom: 60 }}
           />
         ) : null}
+        {road.exact && phonePt ? (
+          <PillButton
+            icon={voiceOn ? 'volume-high' : 'volume-mute'}
+            label={voiceOn ? t.voiceOn : t.voiceOff}
+            hint={voiceOn ? t.voiceHintOn : t.voiceHintOff}
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              setVoiceEnabled(!voiceOn);
+            }}
+            style={{ position: 'absolute', left: 14, bottom: 116 }}
+          />
+        ) : null}
       </View>
 
       <BottomPanel>
@@ -251,12 +308,12 @@ export default function NavigateToArea() {
         {dest ? (
           <BusyLine text={tf('headingTo', { name })} />
         ) : (
-          <Text className="py-3 text-center font-m600 text-[15px] text-ink2">{t.locationUnknown}</Text>
+          <Text className="py-3 text-center font-m600 text-[14px] text-ink2">{t.locationUnknown}</Text>
         )}
         {canEdit && unmapped ? (
           <View accessibilityRole="alert" className="mt-3 flex-row items-center rounded-dmd bg-warnSoft px-3.5 py-3">
             <Ionicons name="map-outline" size={20} color={drv.warnInk} />
-            <Text className="ml-2.5 flex-1 font-m700 text-[15px] leading-[21px]" style={{ color: drv.warnInk }}>
+            <Text className="ml-2.5 flex-1 font-m700 text-[14px] leading-[20px]" style={{ color: drv.warnInk }}>
               {t.unmappedArea}
             </Text>
           </View>
@@ -265,7 +322,7 @@ export default function NavigateToArea() {
           <View className="mt-3">
             <View accessibilityRole="alert" className="mb-2.5 flex-row items-center rounded-dmd bg-warnSoft px-3.5 py-3">
               <Ionicons name="location-outline" size={22} color={drv.warnInk} />
-              <Text className="ml-2.5 flex-1 font-m700 text-[15px] leading-[21px]" style={{ color: drv.warnInk }}>
+              <Text className="ml-2.5 flex-1 font-m700 text-[14px] leading-[20px]" style={{ color: drv.warnInk }}>
                 {gpsBlocked === 'off' ? t.gpsOffNote : t.gpsPermissionNote}
               </Text>
             </View>
@@ -293,11 +350,11 @@ export default function NavigateToArea() {
               }}
             />
             {awayFromArea && awayNote ? (
-              <Text accessibilityRole="alert" className="mt-2 text-center font-m700 text-[15px] leading-[21px]" style={{ color: drv.dangerInk }}>
+              <Text accessibilityRole="alert" className="mt-2 text-center font-m700 text-[14px] leading-[20px]" style={{ color: drv.dangerInk }}>
                 {tf('notInArea', { km: fmtKm(roadKm((awayM ?? 0) / 1000)) })}
               </Text>
             ) : needPhoneGps ? (
-              <Text className="mt-2 text-center font-m600 text-[14px] leading-[20px] text-ink2">{t.gettingLocation}</Text>
+              <Text className="mt-2 text-center font-m600 text-[14px] leading-[19px] text-ink2">{t.gettingLocation}</Text>
             ) : null}
           </View>
         ) : null}
@@ -316,7 +373,7 @@ export default function NavigateToArea() {
         tone="green"
         title={tf('enteredArea', { name })}
       >
-        <Text className="mb-0.5 mt-2 text-center font-m600 text-[15px] text-ink2">
+        <Text className="mb-0.5 mt-2 text-center font-m600 text-[14px] text-ink2">
           {sheet === 'gps' ? t.enteredSubGps : t.enteredSubManual}
         </Text>
         <View className="mt-4 flex-row gap-2.5">
@@ -326,12 +383,12 @@ export default function NavigateToArea() {
         {error ? (
           <View accessibilityRole="alert" className="mt-3 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-3">
             <Ionicons name="alert-circle" size={17} color={drv.danger} />
-            <Text className="ml-2 flex-1 font-m600 text-[15px] text-dangerInk">{error}</Text>
+            <Text className="ml-2 flex-1 font-m600 text-[14px] text-dangerInk">{error}</Text>
           </View>
         ) : null}
         <View className="pt-4">
           {busyElsewhere && !error ? (
-            <Text className="mb-2.5 text-center font-m600 text-[15px] leading-[21px]" style={{ color: drv.warnInk }}>
+            <Text className="mb-2.5 text-center font-m600 text-[14px] leading-[20px]" style={{ color: drv.warnInk }}>
               {openSession?.mahallaName} — {t.statusActive}
             </Text>
           ) : null}
@@ -351,7 +408,7 @@ export default function NavigateToArea() {
             <>
             <View className="mb-3 flex-row items-start rounded-dmd px-3.5 py-3" style={{ backgroundColor: drv.infoSoft }}>
               <Ionicons name="location" size={20} color={drv.info} style={{ marginTop: 1 }} />
-              <Text className="ml-2.5 flex-1 font-m600 text-[15px] leading-[21px]" style={{ color: drv.infoInk }}>
+              <Text className="ml-2.5 flex-1 font-m600 text-[14px] leading-[20px]" style={{ color: drv.infoInk }}>
                 {t.trackConsent}
               </Text>
             </View>
@@ -368,7 +425,7 @@ export default function NavigateToArea() {
             />
             </>
           ) : (
-            <Text className="text-center font-m600 text-[15px] text-ink2">{t.viewOnly}</Text>
+            <Text className="text-center font-m600 text-[14px] text-ink2">{t.viewOnly}</Text>
           )}
           <View className="mt-1.5">
             <DButton label={t.cancel} variant="ghost" size="md" haptic={false} onPress={() => setSheet(null)} />

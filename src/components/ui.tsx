@@ -6,7 +6,6 @@ import {
   View,
   type PressableProps,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/theme/tokens';
 import { useAppearance } from '@/lib/appearance';
 
@@ -15,14 +14,14 @@ type Variant = 'primary' | 'record' | 'ghost' | 'danger';
 const VARIANT_BG: Record<Variant, string> = {
   primary: 'bg-primary',
   record: 'bg-record',
-  ghost: 'bg-card border border-line',
+  ghost: 'bg-card border-[1.5px] border-dlineStrong',
   danger: 'bg-recordSoft border border-record',
 };
 const VARIANT_TEXT: Record<Variant, string> = {
   primary: 'text-white',
   record: 'text-white',
   ghost: 'text-ink',
-  danger: 'text-record',
+  danger: 'text-recordInk',
 };
 
 export function Button({
@@ -42,7 +41,7 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       disabled={isDisabled}
-      className={`h-14 rounded-field items-center justify-center px-5 ${VARIANT_BG[variant]} ${
+      className={`min-h-[54px] rounded-dmd items-center justify-center px-5 py-1.5 ${VARIANT_BG[variant]} ${
         isDisabled ? 'opacity-50' : 'active:opacity-90'
       }`}
       style={
@@ -61,56 +60,11 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={variant === 'ghost' ? colors.ink : colors.white} />
       ) : (
-        <Text className={`text-center text-[15px] font-extrabold leading-[19px] tracking-wide ${VARIANT_TEXT[variant]}`}>
+        <Text className={`text-center font-m700 text-[16px] leading-[20px] ${VARIANT_TEXT[variant]}`}>
           {label}
         </Text>
       )}
     </Pressable>
-  );
-}
-
-/** Sub-ekranlar uchun yagona sarlavha (orqaga tugma + eyebrow + title + o'ng
- *  slot). Har ekran o'z-o'zicha header yasamasligi uchun — bir xil ritm/uslub. */
-export function ScreenHeader({
-  eyebrow,
-  title,
-  onBack,
-  accent = 'primary',
-  right,
-}: {
-  eyebrow: string;
-  title: string;
-  onBack?: () => void;
-  accent?: 'primary' | 'record' | 'sky';
-  right?: React.ReactNode;
-}) {
-  useAppearance();
-  const accentColor =
-    accent === 'record' ? colors.record : accent === 'sky' ? colors.sky : colors.primary;
-  return (
-    <View className="flex-row items-center px-5">
-      {onBack ? (
-        <Pressable
-          onPress={onBack}
-          className="mr-3 h-10 w-10 items-center justify-center rounded-full border border-line bg-card active:opacity-70"
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.ink} />
-        </Pressable>
-      ) : null}
-      <View className="flex-1">
-        <Text
-          className="text-[11px] font-extrabold uppercase tracking-[2px]"
-          style={{ color: accentColor }}
-          numberOfLines={1}
-        >
-          {eyebrow}
-        </Text>
-        <Text className="text-[23px] font-black tracking-tight text-ink" numberOfLines={1}>
-          {title}
-        </Text>
-      </View>
-      {right}
-    </View>
   );
 }
 
@@ -147,13 +101,13 @@ export function StatBlock({
   accent?: 'record' | 'primary' | 'muted';
 }) {
   const color =
-    accent === 'record' ? 'text-record' : accent === 'primary' ? 'text-primary' : 'text-ink';
+    accent === 'record' ? 'text-recordInk' : accent === 'primary' ? 'text-primaryInk' : 'text-ink';
   return (
     <View className="flex-1">
-      <Text className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+      <Text className="font-m600 text-[14px] leading-[18px] text-muted">
         {label}
       </Text>
-      <Text className={`mt-1 text-[22px] font-extrabold ${color}`}>{value}</Text>
+      <Text className={`mt-1 font-m800 text-[20px] ${color}`}>{value}</Text>
     </View>
   );
 }
@@ -174,7 +128,7 @@ export function Pill({
   const txt = tone === 'muted' ? 'text-body' : 'text-white';
   return (
     <View className={`self-start rounded-pill px-3 py-1 ${cls}`}>
-      <Text className={`text-[11px] font-extrabold uppercase tracking-widest ${txt}`}>
+      <Text className={`font-m700 text-[13px] ${txt}`}>
         {label}
       </Text>
     </View>

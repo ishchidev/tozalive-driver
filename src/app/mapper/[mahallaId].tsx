@@ -523,7 +523,7 @@ function MappingScreen() {
             >
               <Ionicons name="location" size={17} color={colors.primary} />
               <View className="ml-2 shrink">
-                <Text className="text-[15px] font-black leading-[18px] text-ink" numberOfLines={1}>
+                <Text className="text-[14px] font-black leading-[18px] text-ink" numberOfLines={1}>
                   {mahalla?.nomi ?? '...'}
                 </Text>
                 {mahalla?.tuman ? (
@@ -575,7 +575,7 @@ function MappingScreen() {
               className="mt-2 w-[268px] rounded-card bg-card px-3.5 pb-2 pt-3"
               style={{ shadowColor: '#0A1F14', shadowOpacity: 0.2, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 6 }}
             >
-              <Text accessibilityRole="header" className="mb-2.5 text-[16px] font-black text-ink">
+              <Text accessibilityRole="header" className="mb-2.5 text-[15px] font-black text-ink">
                 {t.lineSettings}
               </Text>
               <LineStepper
@@ -644,7 +644,7 @@ function MappingScreen() {
                     {t.drawnStreets}
                   </Text>
                   <View className="rounded-pill bg-primarySoft px-2 py-0.5">
-                    <Text className="text-[13px] font-extrabold text-primary">{streets.length}</Text>
+                    <Text className="text-[13px] font-extrabold text-primaryInk">{streets.length}</Text>
                   </View>
                 </View>
                 <ScrollView style={{ maxHeight: 190 }} showsVerticalScrollIndicator={false}>
@@ -665,7 +665,7 @@ function MappingScreen() {
                 <View className="mb-3 h-14 w-14 items-center justify-center rounded-full bg-primarySoft">
                   <Ionicons name="git-branch-outline" size={26} color={colors.primary} />
                 </View>
-                <Text className="text-[15px] font-bold text-ink">{t.noStreetsYet}</Text>
+                <Text className="text-[14px] font-bold text-ink">{t.noStreetsYet}</Text>
                 <Text className="mt-1 px-6 text-center text-[14px] leading-5 text-muted">
                   {t.noStreetsHint}
                 </Text>
@@ -673,11 +673,11 @@ function MappingScreen() {
             )}
 
             {startError ? (
-              <Text className="mb-2 mt-1 text-center text-[15px] font-semibold leading-[21px] text-record">{startError}</Text>
+              <Text className="mb-2 mt-1 text-center text-[14px] font-semibold leading-[20px] text-recordInk">{startError}</Text>
             ) : null}
             {draftElsewhere ? (
               <View className="mb-2 rounded-field border border-record/40 bg-recordSoft p-3">
-                <Text className="mb-2 text-[15px] font-semibold leading-[21px] text-ink">{t.draftElsewhere}</Text>
+                <Text className="mb-2 text-[14px] font-semibold leading-[20px] text-ink">{t.draftElsewhere}</Text>
                 <Button label={t.openDraft} onPress={() => router.replace(`/mapper/${rec.mahallaId}`)} />
               </View>
             ) : null}
@@ -717,7 +717,7 @@ function MappingScreen() {
                 <Ionicons name={appendMode ? 'add-circle' : 'create'} size={20} color="#9A7A00" />
               </View>
               <View className="flex-1">
-                <Text className="text-[15px] font-black text-ink" numberOfLines={1}>
+                <Text className="text-[14px] font-black text-ink" numberOfLines={1}>
                   {editor.kind === 'new' ? `${t.editorNewTitle}: ${editor.name}` : t.editorTitle}
                 </Text>
                 <Text className="text-[13px] font-semibold text-muted" style={{ fontVariant: ['tabular-nums'] }}>
@@ -725,7 +725,7 @@ function MappingScreen() {
                 </Text>
               </View>
             </View>
-            <Text className="mb-3 text-[14px] leading-[19px] text-body">
+            <Text className="mb-3 text-[14px] leading-[18px] text-body">
               {appendMode ? t.editorHintAdd : t.editorHintEdit}
             </Text>
 
@@ -762,7 +762,7 @@ function MappingScreen() {
             </View>
 
             {actionError ? (
-              <Text accessibilityRole="alert" className="mb-2 text-center text-[15px] font-semibold text-record">{actionError}</Text>
+              <Text accessibilityRole="alert" className="mb-2 text-center text-[14px] font-semibold text-recordInk">{actionError}</Text>
             ) : null}
 
             {editor.kind === 'new' ? (
@@ -797,13 +797,13 @@ function MappingScreen() {
             <View className="mb-4 flex-row items-center justify-between">
               <View className="flex-row items-center">
                 <RecordingPulse />
-                <Text className="ml-2.5 text-[15px] font-extrabold uppercase tracking-[3px] text-record">
+                <Text className="ml-2.5 text-[14px] font-extrabold uppercase tracking-[3px] text-recordInk">
                   {t.recording}
                 </Text>
               </View>
               <View className="flex-row items-center rounded-pill bg-canvas px-3 py-1">
                 <Ionicons name="time-outline" size={14} color={colors.body} />
-                <Text className="ml-1.5 text-[15px] font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+                <Text className="ml-1.5 text-[14px] font-black text-ink" style={{ fontVariant: ['tabular-nums'] }}>
                   {fmtDuration(rec.durationSeconds)}
                 </Text>
               </View>
@@ -812,14 +812,14 @@ function MappingScreen() {
             {/* Hero distance readout */}
             <View className="mb-4 items-center">
               <View className="flex-row items-baseline">
-                <Text className="text-[52px] font-black leading-none text-ink" style={{ fontVariant: ['tabular-nums'] }}>
+                <Text className="text-[48px] font-black leading-none text-ink" style={{ fontVariant: ['tabular-nums'] }}>
                   {splitDistance(rec.distanceMeters).value}
                 </Text>
-                <Text className="ml-2 text-[22px] font-extrabold text-muted">
+                <Text className="ml-2 text-[20px] font-extrabold text-muted">
                   {splitDistance(rec.distanceMeters).unit}
                 </Text>
               </View>
-              <Text className="mt-1 text-[15px] font-bold text-muted">
+              <Text className="mt-1 text-[14px] font-bold text-muted">
                 {t.distance}
               </Text>
             </View>
@@ -828,7 +828,7 @@ function MappingScreen() {
             {!rec.online ? (
               <View className="mb-3 flex-row items-center justify-center">
                 <Ionicons name="cloud-offline-outline" size={17} color={colors.body} />
-                <Text className="ml-2 text-[14px] font-semibold leading-[19px] text-body">{t.offline}</Text>
+                <Text className="ml-2 text-[14px] font-semibold leading-[18px] text-body">{t.offline}</Text>
               </View>
             ) : null}
 
@@ -841,7 +841,7 @@ function MappingScreen() {
               style={{ shadowColor: colors.record, shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 5 }}
             >
               <Ionicons name="stop-circle" size={24} color={colors.white} />
-              <Text className="ml-2 text-[16px] font-black uppercase tracking-wide text-white">
+              <Text className="ml-2 text-[15px] font-black uppercase tracking-wide text-white">
                 {t.finishDrawing}
               </Text>
             </Pressable>
@@ -857,7 +857,7 @@ function MappingScreen() {
                 <Ionicons name="checkmark-done" size={20} color={colors.primary} />
               </View>
               <View className="flex-1">
-                <Text className="text-[15px] font-black text-ink">{t.drawingDone}</Text>
+                <Text className="text-[14px] font-black text-ink">{t.drawingDone}</Text>
                 <Text className="text-[14px] font-semibold text-muted">
                   {t.streetLength}: {fmtDistance(lineLengthMeters(reviewPath ?? recPath))}
                 </Text>
@@ -869,7 +869,7 @@ function MappingScreen() {
                 className="h-11 flex-row items-center rounded-pill border border-line bg-canvas px-3 active:opacity-70"
               >
                 <Ionicons name="create-outline" size={16} color={colors.primary} />
-                <Text className="ml-1.5 text-[14px] font-extrabold text-primary">{t.editLine}</Text>
+                <Text className="ml-1.5 text-[14px] font-extrabold text-primaryInk">{t.editLine}</Text>
               </Pressable>
             </View>
             <Text className="mb-1 text-[13px] font-semibold uppercase tracking-wider text-muted">
@@ -882,10 +882,10 @@ function MappingScreen() {
               placeholder={suggestedName}
               placeholderTextColor={colors.muted}
               returnKeyType="done"
-              className="mb-4 h-14 rounded-field border border-line bg-canvas px-4 text-[16px] font-semibold text-ink"
+              className="mb-4 h-14 rounded-field border border-line bg-canvas px-4 text-[15px] font-semibold text-ink"
             />
             {saveMutation.isError ? (
-              <Text className="mb-2 text-center text-[15px] text-record">{t.saveFailed}</Text>
+              <Text className="mb-2 text-center text-[14px] text-recordInk">{t.saveFailed}</Text>
             ) : null}
             <View className="mb-2.5">
               <Button
@@ -915,7 +915,7 @@ function MappingScreen() {
 
       {/* NEW STREET: nom + qanday chizish */}
       <KeyboardSafeModal visible={nameModal?.mode === 'new'} onClose={() => setNameModal(null)}>
-        <Text className="mb-1 text-[20px] font-black text-ink">{t.newStreet.replace('+ ', '')}</Text>
+        <Text className="mb-1 text-[19px] font-black text-ink">{t.newStreet.replace('+ ', '')}</Text>
         <Text className="mb-4 text-[14px] text-muted">{mahalla?.nomi ?? ''}</Text>
 
         <Text className="mb-1 text-[13px] font-semibold uppercase tracking-wider text-muted">
@@ -929,7 +929,7 @@ function MappingScreen() {
           placeholderTextColor={colors.muted}
           autoFocus
           returnKeyType="done"
-          className="mb-5 h-14 rounded-field border border-line bg-canvas px-4 text-[16px] font-semibold text-ink"
+          className="mb-5 h-14 rounded-field border border-line bg-canvas px-4 text-[15px] font-semibold text-ink"
         />
         <Text className="mb-2 text-[13px] font-semibold uppercase tracking-wider text-muted">{t.howToDraw}</Text>
         <ModeOption icon="navigate" title={t.drawByGps} hint={t.drawByGpsHint} onPress={beginRecording} primary />
@@ -941,7 +941,7 @@ function MappingScreen() {
 
       {/* RENAME */}
       <KeyboardSafeModal visible={nameModal?.mode === 'rename'} onClose={() => setNameModal(null)}>
-        <Text className="mb-4 text-[20px] font-black text-ink">{t.rename}</Text>
+        <Text className="mb-4 text-[19px] font-black text-ink">{t.rename}</Text>
         <Text className="mb-1 text-[13px] font-semibold uppercase tracking-wider text-muted">
           {t.streetName}
         </Text>
@@ -952,7 +952,7 @@ function MappingScreen() {
           maxLength={160}
           returnKeyType="done"
           onSubmitEditing={saveRename}
-          className="mb-5 h-14 rounded-field border border-line bg-canvas px-4 text-[16px] font-semibold text-ink"
+          className="mb-5 h-14 rounded-field border border-line bg-canvas px-4 text-[15px] font-semibold text-ink"
         />
         <View className="flex-row gap-3">
           <View className="flex-1">
@@ -1035,7 +1035,7 @@ function StreetDetail({
       <View className="mb-3 flex-row items-start">
         <View className="mr-3 mt-1 h-3 w-3 rounded-full" style={{ backgroundColor: color }} />
         <View className="flex-1">
-          <Text className="text-[18px] font-black text-ink" numberOfLines={2}>{street.name}</Text>
+          <Text className="text-[17px] font-black text-ink" numberOfLines={2}>{street.name}</Text>
           <Text className="mt-0.5 text-[14px] font-semibold text-muted">
             {fmtDistance(street.lengthMeters)}
             {mine ? ` · ${t.ofMine}` : ''}
@@ -1049,7 +1049,7 @@ function StreetDetail({
       {street.status === 'rejected' && editable ? (
         <View className="mb-3 flex-row items-start rounded-field bg-recordSoft px-3 py-2.5">
           <Ionicons name="alert-circle" size={16} color={colors.record} />
-          <Text className="ml-2 flex-1 text-[15px] leading-[18px] text-record">{t.rejectedHint}</Text>
+          <Text className="ml-2 flex-1 text-[14px] leading-[18px] text-recordInk">{t.rejectedHint}</Text>
         </View>
       ) : null}
 
@@ -1078,7 +1078,7 @@ function StreetDetail({
       )}
 
       {error ? (
-        <Text accessibilityRole="alert" className="mb-2 text-center text-[15px] font-semibold text-record">{error}</Text>
+        <Text accessibilityRole="alert" className="mb-2 text-center text-[14px] font-semibold text-recordInk">{error}</Text>
       ) : null}
       <Button label={t.back} variant="ghost" onPress={onClose} />
     </>
@@ -1101,7 +1101,7 @@ function ActionTile({
   danger?: boolean;
 }) {
   useAppearance();
-  const fg = danger ? colors.record : colors.primary;
+  const fg = danger ? colors.recordInk : colors.primaryInk;
   return (
     <Pressable
       accessibilityRole="button"
@@ -1114,7 +1114,7 @@ function ActionTile({
       } ${disabled ? 'opacity-50' : 'active:opacity-80'}`}
     >
       <Ionicons name={icon} size={20} color={fg} />
-      <Text className="ml-2 flex-1 text-[14px] font-extrabold" style={{ color: danger ? colors.record : colors.ink }} numberOfLines={2}>
+      <Text className="ml-2 flex-1 text-[14px] font-extrabold" style={{ color: danger ? colors.recordInk : colors.ink }} numberOfLines={2}>
         {label}
       </Text>
     </Pressable>
@@ -1189,7 +1189,7 @@ function ToolButton({
   tone?: 'record';
 }) {
   useAppearance();
-  const fg = active ? colors.white : tone === 'record' ? colors.record : colors.ink;
+  const fg = active ? colors.white : tone === 'record' ? colors.recordInk : colors.ink;
   return (
     <Pressable
       accessibilityRole={active !== undefined ? 'switch' : 'button'}
@@ -1239,7 +1239,7 @@ function ModeOption({
         <Ionicons name={icon} size={20} color={primary ? colors.white : colors.primary} />
       </View>
       <View className="flex-1">
-        <Text className="text-[15px] font-black text-ink">{title}</Text>
+        <Text className="text-[14px] font-black text-ink">{title}</Text>
         <Text className="mt-0.5 text-[13px] leading-[17px] text-muted">{hint}</Text>
       </View>
       <Ionicons name="chevron-forward" size={18} color={colors.muted} />
@@ -1259,7 +1259,7 @@ const SIGNAL: Record<SignalState, { icon: keyof typeof Ionicons.glyphMap; title:
 function SignalLine({ state }: { state: SignalState }) {
   useAppearance();
   const s = SIGNAL[state];
-  const fg = s.tone === 'ok' ? colors.primary : s.tone === 'bad' ? colors.record : s.tone === 'warn' ? colors.amber : colors.body;
+  const fg = s.tone === 'ok' ? colors.primaryInk : s.tone === 'bad' ? colors.recordInk : s.tone === 'warn' ? colors.amber : colors.body;
   const bg = s.tone === 'ok' ? 'bg-primarySoft' : s.tone === 'bad' ? 'bg-recordSoft' : 'bg-canvas';
   return (
     <View
@@ -1270,10 +1270,10 @@ function SignalLine({ state }: { state: SignalState }) {
     >
       <Ionicons name={s.icon} size={28} color={fg} />
       <View className="ml-3 flex-1">
-        <Text className="text-[16px] font-black leading-[21px]" style={{ color: s.tone === 'wait' || s.tone === 'warn' ? colors.ink : fg }}>
+        <Text className="text-[15px] font-black leading-[20px]" style={{ color: s.tone === 'wait' || s.tone === 'warn' ? colors.ink : fg }}>
           {s.title}
         </Text>
-        <Text className="mt-0.5 text-[14px] leading-[19px] text-body">{s.sub}</Text>
+        <Text className="mt-0.5 text-[14px] leading-[18px] text-body">{s.sub}</Text>
       </View>
     </View>
   );

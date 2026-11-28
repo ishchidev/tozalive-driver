@@ -88,9 +88,9 @@ export function QueueBanner({ stale, floating }: { stale?: boolean; floating?: b
     >
       <View>{content}</View>
       <Sheet open={sheet} onClose={() => { setSheet(false); setConfirmDiscard(false); }} icon="warning" tone="red" title={t.failedSheetTitle}>
-        <Text className="mt-2 text-center font-m600 text-[15px] leading-[22px] text-ink2">{t.failedSheetText}</Text>
+        <Text className="mt-2 text-center font-m600 text-[15px] leading-[21px] text-ink2">{t.failedSheetText}</Text>
         {confirmDiscard ? (
-          <Text className="mt-3 text-center font-m700 text-[16px] leading-[22px] text-danger">
+          <Text className="mt-3 text-center font-m700 text-[15px] leading-[20px] text-dangerInk">
             {tf('failedDiscardWarn', { n: failedCount })}
           </Text>
         ) : null}

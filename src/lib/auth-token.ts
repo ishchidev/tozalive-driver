@@ -12,6 +12,14 @@ export interface AuthUser {
   /** May WRITE in the DRIVER module: mark completions, submit problem reports
    *  (driver:edit or a god role). driver:view alone is read-only. */
   canDriveEdit: boolean;
+  /** BOSHQARUV moduli: haydovchilar, topshiriq/xabar, kun holati
+   *  (dispatch:view, dispetcher yoki god rol). Tumanga bog'langan xodim
+   *  faqat o'z tumanini ko'radi — backend tekshiradi. */
+  canManage: boolean;
+  /** Haydovchiga topshiriq/xabar yuborish (dispatch:edit). */
+  canManageEdit: boolean;
+  /** Svod / nazorat hisobotlari (schedule:view). */
+  canSvod: boolean;
 }
 
 const GOD_ROLES = new Set(['developer', 'super_admin']);
@@ -21,6 +29,8 @@ const MAPPER_ROLES = new Set(['chizuvchi']);
 /** Rol darajasida HAYDOVCHI huquqini beruvchi tizim roli — `haydovchi`
  *  (roles.policy.ts: faqat `driver`, view+edit; bitta mashinaga cheklangan). */
 const DRIVER_ROLES = new Set(['haydovchi']);
+/** Dispetcher roli dispatch segmentiga to'liq kiradi (roles.policy.ts). */
+const DISPATCH_ROLES = new Set(['dispatcher']);
 
 /** Decode a JWT payload without verifying (client-side gating only; the backend
  *  is the real enforcement point). Base64url-safe, no external deps. */
@@ -84,6 +94,7 @@ export function userFromToken(token: string, allowExpired = false): AuthUser | n
   const god = role ? GOD_ROLES.has(role) : false;
   const isMapper = role ? MAPPER_ROLES.has(role) : false;
   const isDriver = role ? DRIVER_ROLES.has(role) : false;
+  const isDispatcher = role ? DISPATCH_ROLES.has(role) : false;
   return {
     id,
     role,
@@ -93,6 +104,9 @@ export function userFromToken(token: string, allowExpired = false): AuthUser | n
     canDrive: god || isDriver || permissions.includes('driver:view'),
     canRecord: god || isMapper || permissions.includes('mapping:edit'),
     canDriveEdit: god || isDriver || permissions.includes('driver:edit'),
+    canManage: god || isDispatcher || permissions.includes('dispatch:view'),
+    canManageEdit: god || isDispatcher || permissions.includes('dispatch:edit'),
+    canSvod: god || permissions.includes('schedule:view'),
   };
 }
 

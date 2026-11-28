@@ -1,7 +1,7 @@
 import { create, AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
-import { getAppearance } from './appearance';
+import { baseLang, getAppearance } from './appearance';
 import { tokenExpiresAt } from './auth-token';
 import { setClockOffset } from './queue-store';
 import { clearToken, getRefreshToken, getToken, setToken } from './secure-token';
@@ -17,6 +17,12 @@ import { clearToken, getRefreshToken, getToken, setToken } from './secure-token'
  */
 function resolveApiBaseUrl(): string {
   const fromEnv = process.env.EXPO_PUBLIC_API_URL;
+  // Telefon uchun release build: token va GPS faqat https orqali ketadi. Manzil
+  // berilmagan yoki http bo'lsa — dev manzilga (ochiq http) jim tushib qolmaymiz.
+  // (Web static eksport — video qo'llanmalar — lokal http bilan ishlaydi, unga tegmaydi.)
+  if (!__DEV__ && Platform.OS !== 'web' && !/^https:\/\//i.test(fromEnv ?? '')) {
+    throw new Error('EXPO_PUBLIC_API_URL must be an https URL in release builds');
+  }
   if (fromEnv) return fromEnv;
 
   const hostUri = Constants.expoConfig?.hostUri ?? '';
@@ -97,7 +103,7 @@ const REFRESH_AHEAD_MS = 60_000;
 
 api.interceptors.request.use(async (config) => {
   // Server kodli xatolarni ilova tilida qaytaradi.
-  config.headers.set('Accept-Language', getAppearance().lang);
+  config.headers.set('Accept-Language', baseLang(getAppearance().lang));
   if (config.headers.get?.('Authorization')) return config;
   let token = await getToken();
   if (token && !isAuthUrl(config.url)) {

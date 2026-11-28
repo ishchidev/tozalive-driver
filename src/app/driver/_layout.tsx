@@ -21,7 +21,8 @@ export const unstable_settings = {
  *   ├─ sessions/[id]     DRV-16 xulosa / tarix tafsiloti
  *   ├─ report            DRV-12/13 nosozlik / muammo xabari
  *   ├─ report-chat/[id]  muammo xabari bo'yicha dispetcher bilan yozishma
- *   └─ schedule          haftalik marshrut
+ *   ├─ schedule          haftalik marshrut
+ *   └─ inbox             dispetcher topshiriqlari va xabarlari (matn/rasm/ovoz)
  * RBAC qo'riqchisi bitta joyda — butun modul uchun (deep link ham).
  */
 export default function DriverLayout() {
@@ -40,6 +41,7 @@ export default function DriverLayout() {
         <Stack.Screen name="report" />
         <Stack.Screen name="report-chat/[id]" />
         <Stack.Screen name="schedule" />
+        <Stack.Screen name="inbox" />
       </Stack>
       </TrackingProvider>
     </ModuleGate>

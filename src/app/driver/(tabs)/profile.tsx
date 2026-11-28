@@ -36,7 +36,7 @@ export default function DriverProfile() {
       <AppBar maxWidth={680} title={t.profileTitle} />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24, width: '100%', maxWidth: 680, alignSelf: 'center' }} showsVerticalScrollIndicator={false}>
         <DCard className="p-[18px]">
-          <Text accessibilityRole="header" className="font-m800 text-[26px] leading-[32px] text-dink" numberOfLines={3}>
+          <Text accessibilityRole="header" className="font-m800 text-[24px] leading-[30px] text-dink" numberOfLines={3}>
             {name}
           </Text>
           {vehicle ? (
@@ -98,12 +98,12 @@ export default function DriverProfile() {
       <Sheet open={confirm} onClose={() => setConfirm(false)} icon="log-out-outline" tone="red" title={t.signOutConfirmTitle}>
         {dayOpen ? (
           <View accessibilityRole="alert" className="mt-3.5 rounded-dlg border border-warnLine bg-warnSoft p-4">
-            <Text className="font-m700 text-[15px] leading-[22px] text-warnInk">{t.signOutEndsDay}</Text>
+            <Text className="font-m700 text-[14px] leading-[20px] text-warnInk">{t.signOutEndsDay}</Text>
           </View>
         ) : null}
         {unsent > 0 ? (
           <View accessibilityRole="alert" className="mt-3.5 rounded-dlg border border-warnLine bg-warnSoft p-4">
-            <Text className="font-m700 text-[15px] leading-[22px] text-warnInk">
+            <Text className="font-m700 text-[14px] leading-[20px] text-warnInk">
               {tf('signOutPending', { n: unsent })}
             </Text>
           </View>

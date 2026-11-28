@@ -77,12 +77,12 @@ export async function createMahalla(input: {
 }
 
 export async function fetchMahalla(id: string): Promise<MahallaDetail> {
-  const res = await api.get(`/mapping/mahallas/${id}`);
+  const res = await api.get(`/mapping/mahallas/${encodeURIComponent(id)}`);
   return res.data as MahallaDetail;
 }
 
 export async function fetchStreets(mahallaId: string): Promise<ServiceStreet[]> {
-  const res = await api.get(`/mapping/mahallas/${mahallaId}/streets`);
+  const res = await api.get(`/mapping/mahallas/${encodeURIComponent(mahallaId)}/streets`);
   return res.data as ServiceStreet[];
 }
 
@@ -96,7 +96,7 @@ export async function pushPoints(
   points: GpsPointPayload[],
   token?: string,
 ): Promise<{ sessionId: string; pointCount: number; accepted: number }> {
-  const res = await api.post(`/mapping/sessions/${sessionId}/points`, { points }, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
+  const res = await api.post(`/mapping/sessions/${encodeURIComponent(sessionId)}/points`, { points }, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
   return res.data;
 }
 
@@ -106,7 +106,7 @@ export async function finishSession(
   durationSeconds: number,
   token?: string,
 ): Promise<MappingSession> {
-  const res = await api.post(`/mapping/sessions/${sessionId}/finish`, {
+  const res = await api.post(`/mapping/sessions/${encodeURIComponent(sessionId)}/finish`, {
     distanceMeters,
     durationSeconds,
   }, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
@@ -114,7 +114,7 @@ export async function finishSession(
 }
 
 export async function deleteStreet(id: string): Promise<{ id: string; deleted: boolean }> {
-  const res = await api.delete(`/mapping/streets/${id}`);
+  const res = await api.delete(`/mapping/streets/${encodeURIComponent(id)}`);
   return res.data as { id: string; deleted: boolean };
 }
 

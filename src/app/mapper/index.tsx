@@ -44,7 +44,7 @@ function StatCard({
         <Ionicons name={icon} size={18} color={colors.primary} />
       </View>
       <View className="flex-1">
-        <Text className="text-[24px] font-black leading-7 text-ink">{value}</Text>
+        <Text className="text-[22px] font-black leading-7 text-ink">{value}</Text>
         <Text className="text-[13px] font-semibold uppercase tracking-wide text-muted" numberOfLines={2}>
           {label}
         </Text>
@@ -93,7 +93,7 @@ function MahallaRow({ item, onPress }: { item: Mahalla; onPress: () => void }) {
         <Ionicons name="location" size={20} color={has ? colors.white : colors.primary} />
       </View>
       <View className="flex-1">
-        <Text className="text-[16px] font-bold text-ink" numberOfLines={1}>
+        <Text className="text-[15px] font-bold text-ink" numberOfLines={1}>
           {item.nomi}
         </Text>
         <View className="mt-1 flex-row items-center">
@@ -109,7 +109,7 @@ function MahallaRow({ item, onPress }: { item: Mahalla; onPress: () => void }) {
       </View>
       {has ? (
         <View className="mr-1.5 h-7 min-w-[28px] items-center justify-center rounded-pill bg-primarySoft px-2">
-          <Text className="text-[14px] font-extrabold text-primary">{item.streetCount}</Text>
+          <Text className="text-[14px] font-extrabold text-primaryInk">{item.streetCount}</Text>
         </View>
       ) : null}
       <Ionicons name="chevron-forward" size={18} color={colors.muted} />
@@ -250,13 +250,13 @@ function MapperHomeScreen() {
           )}
           <View className="flex-1">
             <Text
-              className="text-[13px] font-extrabold uppercase tracking-[2px] text-primary"
+              className="text-[13px] font-extrabold uppercase tracking-[2px] text-primaryInk"
               numberOfLines={1}
               adjustsFontSizeToFit
             >
               {t.appName}
             </Text>
-            <Text className="text-[24px] font-black tracking-tight text-ink" numberOfLines={1} adjustsFontSizeToFit>{t.mapping}</Text>
+            <Text className="text-[22px] font-black tracking-tight text-ink" numberOfLines={1} adjustsFontSizeToFit>{t.mapping}</Text>
           </View>
           <Pressable
             onPress={() => router.push('/settings')}
@@ -298,7 +298,7 @@ function MapperHomeScreen() {
             onChangeText={setSearch}
             placeholder={t.searchMahalla}
             placeholderTextColor={colors.muted}
-            className="ml-2 h-12 flex-1 text-[15px] text-ink"
+            className="ml-2 h-12 flex-1 text-[14px] text-ink"
           />
         </View>
 
@@ -336,7 +336,7 @@ function MapperHomeScreen() {
           <View className="mb-4 h-16 w-16 items-center justify-center rounded-full bg-recordSoft">
             <Ionicons name="cloud-offline-outline" size={28} color={colors.record} />
           </View>
-          <Text className="text-center text-[15px] font-bold text-ink">{t.loadFailed}</Text>
+          <Text className="text-center text-[14px] font-bold text-ink">{t.loadFailed}</Text>
           <Text className="mt-1 text-center text-[14px] leading-5 text-muted">{t.loadFailedHint}</Text>
           <Pressable
             accessibilityRole="button"
@@ -364,7 +364,7 @@ function MapperHomeScreen() {
               <View className="mb-4 h-16 w-16 items-center justify-center rounded-full bg-primarySoft">
                 <Ionicons name="search" size={28} color={colors.primary} />
               </View>
-              <Text className="text-[15px] font-bold text-ink">{t.noMahallas}</Text>
+              <Text className="text-[14px] font-bold text-ink">{t.noMahallas}</Text>
               <Text className="mt-1 text-center text-[14px] leading-5 text-muted">
                 {t.noMahallasHint}
               </Text>
@@ -383,7 +383,7 @@ function MapperHomeScreen() {
                 <Ionicons name="add" size={24} color={colors.primary} />
               </View>
               <View className="flex-1">
-                <Text className="text-[19px] font-black text-ink">{t.newMahalla}</Text>
+                <Text className="text-[18px] font-black text-ink">{t.newMahalla}</Text>
                 <Text className="mt-0.5 text-[13px] text-muted">{t.newMahallaSub}</Text>
               </View>
               <Pressable
@@ -405,11 +405,11 @@ function MapperHomeScreen() {
               <TextInput
                 value={newName}
                 onChangeText={setNewName}
-                placeholder="Yoshlik MFY"
+                placeholder={t.mahallaNamePlaceholder}
                 placeholderTextColor={colors.muted}
                 autoFocus
                 returnKeyType="next"
-                className="ml-2.5 h-full flex-1 text-[16px] font-semibold text-ink"
+                className="ml-2.5 h-full flex-1 text-[15px] font-semibold text-ink"
               />
             </View>
 
@@ -422,9 +422,9 @@ function MapperHomeScreen() {
               <TextInput
                 value={newTuman}
                 onChangeText={setNewTuman}
-                placeholder="Sherobod tumani"
+                placeholder={t.tumanPlaceholder}
                 placeholderTextColor={colors.muted}
-                className="ml-2.5 h-full flex-1 text-[16px] text-ink"
+                className="ml-2.5 h-full flex-1 text-[15px] text-ink"
               />
             </View>
 
@@ -456,7 +456,7 @@ function MapperHomeScreen() {
             {addError ? (
               <View className="mb-3 flex-row items-center rounded-field bg-recordSoft px-3 py-2.5">
                 <Ionicons name="alert-circle" size={16} color={colors.record} />
-                <Text className="ml-2 flex-1 text-[15px] font-medium text-record">{addError}</Text>
+                <Text className="ml-2 flex-1 text-[14px] font-medium text-recordInk">{addError}</Text>
               </View>
             ) : null}
 

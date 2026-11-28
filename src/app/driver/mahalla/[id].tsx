@@ -120,7 +120,7 @@ export default function AssignmentDetails() {
 
       <BottomPanel>
         <View className="min-h-[34px] flex-row items-center justify-between">
-          <Text className="mr-3 flex-1 font-m700 text-[17px] text-ink2" numberOfLines={1}>
+          <Text className="mr-3 flex-1 font-m700 text-[16px] text-ink2" numberOfLines={1}>
             {data?.mahalla.tuman ?? ''}
           </Text>
           {chip ? <Chip label={chip.label} tone={chip.tone} /> : null}
@@ -143,7 +143,7 @@ export default function AssignmentDetails() {
         ) : (
           <View className="mt-3 flex-row items-center rounded-dmd bg-dbg px-3.5 py-3">
             <Ionicons name="map-outline" size={18} color={drv.ink2} />
-            <Text className="ml-2.5 flex-1 font-m500 text-[15px] leading-[22px] text-ink2">{t.noRouteYet}</Text>
+            <Text className="ml-2.5 flex-1 font-m500 text-[14px] leading-[20px] text-ink2">{t.noRouteYet}</Text>
           </View>
         )}
 

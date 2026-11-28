@@ -10,6 +10,12 @@ const re = (source: string): RegExp =>
 
 /** [o'zbekcha namuna, ruscha, inglizcha]; `$1` — ushlangan qiymat. Aniq namuna umumiysidan oldin. */
 const RULES: [RegExp, string, string][] = [
+  // ── Dispetcher topshiriqlari ──
+  [re('Topshiriq topilmadi\\.?'), 'Задание не найдено', 'Task not found'],
+  [re('Topshiriq bekor qilingan\\.?'), 'Диспетчер отменил это задание', 'The dispatcher cancelled this task'],
+  [re('Topshiriq allaqachon bajarilgan\\.?'), 'Задание уже выполнено', 'This task is already done'],
+  [re('Fayl topilmadi\\.?'), 'Файл не найден', 'File not found'],
+
   // ── Ish sessiyasi ──
   [re('Ish sessiyasi topilmadi\\.?'), 'Работа не найдена', 'Job not found'],
   [re('Bu ish sessiyasi sizniki emas\\.?'), 'Это не ваша работа', 'This job is not yours'],

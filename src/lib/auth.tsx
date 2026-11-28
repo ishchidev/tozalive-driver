@@ -40,6 +40,21 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
+/** Chiqishda o'chadigan ko'rinish nusxalari: profil, tanlangan mashina, oflayn
+ *  nusxalar, yozilmagan chat matni, ko'cha tartibi. Yuborilmagan GPS / navbat /
+ *  ish kuni jurnallari QOLADI — ular keyingi kirishda serverga yetkaziladi. */
+export const PERSONAL_COPY_KEY = /^driver_(copy_v1:|me_v1|selected_vehicle_v1|chat_unsent_v1|street_guide_v1:)/;
+
+async function clearPersonalCopies(): Promise<void> {
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    const mine = keys.filter((k) => PERSONAL_COPY_KEY.test(k));
+    if (mine.length) await AsyncStorage.multiRemove(mine);
+  } catch {
+    // Ombor ochilmadi — token baribir o'chirilgan.
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -57,6 +72,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     queryClient.clear();
     await clearToken();
+    // Telefon boshqa odamga o'tsa yoki yo'qolsa — oldingi haydovchining nusxalari qolmasin.
+    await clearPersonalCopies();
     // Serverda ham bekor qilinadi: telefon yo'qolsa yoki boshqa odamga o'tsa,
     // eski token ishlamasin. Internet bo'lmasa jim o'tadi — chiqish to'xtamaydi.
     if (token) {
@@ -92,6 +109,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       void workday.forget().catch(() => {});
       setUser(null);
       queryClient.clear();
+      void clearPersonalCopies();
     });
     setRefreshedHandler((token) => {
       const next = userFromToken(token);
