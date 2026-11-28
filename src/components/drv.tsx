@@ -86,8 +86,9 @@ const BTN_FG: Record<BtnVariant, string> = {
   get warnOutline() { return drv.warnInk; },
   get dangerOutline() { return drv.dangerInk; },
 };
-const BTN_H: Record<BtnSize, number> = { xl: 68, lg: 58, md: 50 };
-const BTN_FS: Record<BtnSize, number> = { xl: 20, lg: 17, md: 16 };
+// Masshtab 2026-11-27: ~7% ixchamroq (foydalanuvchi "juda katta, qo'pol" dedi).
+const BTN_H: Record<BtnSize, number> = { xl: 62, lg: 54, md: 48 };
+const BTN_FS: Record<BtnSize, number> = { xl: 19, lg: 16, md: 15 };
 
 const BTN_GLOW: Partial<Record<BtnVariant, object>> = {
   primary: { shadowColor: fixed.dark, shadowOpacity: 0.22, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 4 },
@@ -193,7 +194,7 @@ export function PillButton({
       style={[tone === 'light' ? drvShadow.md : null, style]}
     >
       <Ionicons name={icon} size={22} color={fg} />
-      <Text className="ml-1.5 font-m700 text-[15px]" style={{ color: fg }} numberOfLines={1}>
+      <Text className="ml-1.5 font-m700 text-[14px]" style={{ color: fg }} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
@@ -236,7 +237,7 @@ export function AppBar({
             <>
               {title ? (
                 <Text
-                  className={`font-m700 text-[19px] leading-[25px] ${dark ? 'text-white' : 'text-dink'}`}
+                  className={`font-m700 text-[18px] leading-[23px] ${dark ? 'text-white' : 'text-dink'}`}
                   numberOfLines={2}
                 >
                   {title}
@@ -448,7 +449,7 @@ export function ProgressBar({ value, height = 12 }: { value: number; height?: nu
 // ─── Section heading ─────────────────────────────────────────────────────────
 
 export function Eyebrow({ children }: { children: string }) {
-  return <Text className="mb-2.5 font-m700 text-[15px] text-ink2">{children}</Text>;
+  return <Text className="mb-2.5 font-m700 text-[14px] text-ink2">{children}</Text>;
 }
 
 // ─── Form field ──────────────────────────────────────────────────────────────
@@ -479,11 +480,11 @@ export function DField({
         }`}
       >
         <Ionicons name={icon} size={22} color={drv.brandInk} />
-        {prefix ? <Text className="ml-2.5 font-m700 text-[18px] text-dink">{prefix}</Text> : null}
+        {prefix ? <Text className="ml-2.5 font-m700 text-[17px] text-dink">{prefix}</Text> : null}
         <TextInput
           accessibilityLabel={label}
           placeholderTextColor={drv.ink3}
-          className={`h-full flex-1 font-m600 text-[18px] text-dink outline-none ${prefix ? 'ml-1.5' : 'ml-2.5'}`}
+          className={`h-full flex-1 font-m600 text-[17px] text-dink outline-none ${prefix ? 'ml-1.5' : 'ml-2.5'}`}
           {...input}
           onFocus={(e) => {
             setFocused(true);
@@ -529,7 +530,7 @@ export function Banner({
       style={[{ backgroundColor: b.bg }, drvShadow.md]}
     >
       <Ionicons name={b.icon} size={18} color={b.fg} />
-      <Text className="ml-2.5 flex-1 font-m600 text-[15px]" style={{ color: b.fg }}>
+      <Text className="ml-2.5 flex-1 font-m600 text-[14px]" style={{ color: b.fg }}>
         {text}
       </Text>
       {action && onAction ? (
@@ -541,7 +542,7 @@ export function Banner({
           className="ml-2 min-h-[48px] justify-center rounded-pill px-3.5 py-1.5 active:opacity-70"
           style={{ backgroundColor: 'rgba(255,255,255,0.16)' }}
         >
-          <Text className="font-m700 text-[15px]" style={{ color: b.fg }}>
+          <Text className="font-m700 text-[14px]" style={{ color: b.fg }}>
             {action}
           </Text>
         </Pressable>
@@ -580,9 +581,9 @@ export function StateView({
       <View className="mb-4 h-[72px] w-[72px] items-center justify-center rounded-[22px]" style={{ backgroundColor: c.bg }}>
         <Ionicons name={icon} size={32} color={c.dot === drv.accent ? drv.brandInk : c.dot} />
       </View>
-      <Text className="text-center font-m800 text-[21px] text-dink">{title}</Text>
+      <Text className="text-center font-m800 text-[20px] text-dink">{title}</Text>
       {text ? (
-        <Text className="mt-2 text-center font-m500 text-[15px] leading-[23px] text-ink2">{text}</Text>
+        <Text className="mt-2 text-center font-m500 text-[14px] leading-[21px] text-ink2">{text}</Text>
       ) : null}
       {action && onAction ? (
         <View className="mt-6 w-full">
@@ -649,7 +650,7 @@ export function Sheet({
                 <Ionicons name={icon} size={30} color={c.dot === drv.accent ? drv.brandInk : c.dot} />
               </View>
             ) : null}
-            <Text accessibilityRole="header" className="text-center font-m800 text-[24px] leading-[30px] text-dink">
+            <Text accessibilityRole="header" className="text-center font-m800 text-[22px] leading-[28px] text-dink">
               {title}
             </Text>
             {children}
@@ -666,8 +667,8 @@ export function SumRow({ k, v, accent, last }: { k: string; v: string; accent?: 
   useAppearance();
   return (
     <View className={`flex-row items-center justify-between py-3.5 ${last ? '' : 'border-b border-dline'}`}>
-      <Text className="font-m600 text-[16px] text-ink2">{k}</Text>
-      <Text className="ml-3 flex-shrink text-right font-m700 text-[16px]" style={{ color: accent ? drv.brandInk : drv.ink }} numberOfLines={2}>
+      <Text className="font-m600 text-[15px] text-ink2">{k}</Text>
+      <Text className="ml-3 flex-shrink text-right font-m700 text-[15px]" style={{ color: accent ? drv.brandInk : drv.ink }} numberOfLines={2}>
         {v}
       </Text>
     </View>
@@ -766,11 +767,11 @@ export function ListItem({
         <Ionicons name={icon} size={24} color={iconTone === 'green' ? drv.brandInk : c.dot} />
       </View>
       <View className="flex-1">
-        <Text className="font-m700 text-[16px] leading-[23px] text-dink" numberOfLines={2}>
+        <Text className="font-m700 text-[15px] leading-[21px] text-dink" numberOfLines={2}>
           {title}
         </Text>
         {sub ? (
-          <Text className="mt-0.5 font-m500 text-[14px] leading-[21px] text-ink2" numberOfLines={2}>
+          <Text className="mt-0.5 font-m500 text-[14px] leading-[20px] text-ink2" numberOfLines={2}>
             {sub}
           </Text>
         ) : null}
@@ -819,7 +820,7 @@ export function MapCard({
       <Text className="font-m800 text-[14px]" style={{ color: eyebrowColor }} numberOfLines={1}>
         {eyebrow}
       </Text>
-      <Text className="font-m800 text-[17px] leading-[23px] text-dink" numberOfLines={2}>
+      <Text className="font-m800 text-[16px] leading-[21px] text-dink" numberOfLines={2}>
         {title}
       </Text>
     </View>
@@ -892,7 +893,7 @@ export function BusyLine({ text }: { text: string }) {
   return (
     <View accessibilityLiveRegion="polite" className="flex-row items-center justify-center px-2 py-3">
       <ActivityIndicator size="small" color={drv.brandInk} />
-      <Text className="ml-[9px] flex-shrink font-m700 text-[16px] leading-[23px] text-dink" numberOfLines={2}>
+      <Text className="ml-[9px] flex-shrink font-m700 text-[15px] leading-[21px] text-dink" numberOfLines={2}>
         {text}
       </Text>
     </View>
@@ -937,10 +938,10 @@ export function SuccessHero({ title, sub }: { title: string; sub: string }) {
       style={[{ paddingTop: insets.top + 40 }, gradient(`linear-gradient(160deg, ${drv.brand}, ${drv.dark})`, drv.brand)]}
     >
       <PopIcon icon="checkmark" bg="rgba(255,255,255,0.16)" color={drv.white} />
-      <Text accessibilityRole="header" className="mt-[18px] text-center font-m800 text-[24px] text-white">
+      <Text accessibilityRole="header" className="mt-[18px] text-center font-m800 text-[22px] text-white">
         {title}
       </Text>
-      <Text className="mt-1.5 text-center font-m600 text-[16px] text-white/80">{sub}</Text>
+      <Text className="mt-1.5 text-center font-m600 text-[15px] text-white/80">{sub}</Text>
     </View>
   );
 }
@@ -980,7 +981,7 @@ export function useToast(bottom: number) {
       style={{ position: 'absolute', left: 24, right: 24, alignItems: 'center', bottom, opacity: anim, transform: [{ translateY }] }}
     >
       <View className="rounded-dmd bg-dark px-[18px] py-3" style={[drvShadow.md, { maxWidth: 560 }]}>
-        <Text className="text-center font-m600 text-[15px] leading-[22px] text-white">{msg}</Text>
+        <Text className="text-center font-m600 text-[14px] leading-[20px] text-white">{msg}</Text>
       </View>
     </Animated.View>
   ) : null;

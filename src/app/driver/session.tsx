@@ -18,8 +18,11 @@ import {
 } from '@/api/session';
 import type { LngLat } from '@/api/mapping';
 import { MapCanvas, type MapSessionStreet } from '@/components/MapCanvas';
-import { RoadMetrics } from '@/components/road';
+import { RoadMetrics, TurnCard, turnDistance } from '@/components/road';
 import { useRoadRoute } from '@/lib/use-road-route';
+import { useStreetGuide } from '@/lib/use-street-guide';
+import { createAnnouncer } from '@/lib/nav-voice';
+import { sayCue, setVoiceEnabled, stopVoice, useVoiceEnabled } from '@/lib/nav-voice-player';
 import {
   AppBar,
   BusyLine,
@@ -45,11 +48,12 @@ import { useMyLocation } from '@/lib/use-my-location';
 import { useTracking } from '@/lib/tracking/use-tracking';
 import { flushTrack } from '@/lib/tracking/tracker';
 import { linkState } from '@/lib/tracking/link-state';
-import { pointInRings, ringsCenter, toLatLng, useStablePt, validPt, type Pt } from '@/lib/geo';
+import { haversineKm, pointInRings, ringsCenter, toLatLng, toPt, useStablePt, validPt, type Pt } from '@/lib/geo';
 import { fmtPlate, pctOf, pctText } from '@/lib/format';
 import { DEFAULT_CENTER, drv } from '@/theme/tokens';
 import { t, tf } from '@/lib/i18n';
-import { useAppearance } from '@/lib/appearance';
+import { baseLang, getAppearance, useAppearance } from '@/lib/appearance';
+import { Pulse } from '@/components/pulse';
 import { useLayout } from '@/components/layout';
 
 /** Qisqa ekran (masalan 360×640): panel ixchamlashadi. */
@@ -71,7 +75,7 @@ function ErrorLine({ text }: { text: string | null }) {
   return (
     <View accessibilityRole="alert" className="mt-2.5 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-2.5">
       <Ionicons name="alert-circle" size={17} color={drv.danger} />
-      <Text className="ml-2 flex-1 font-m600 text-[15px] text-dangerInk">{text}</Text>
+      <Text className="ml-2 flex-1 font-m600 text-[14px] text-dangerInk">{text}</Text>
     </View>
   );
 }
@@ -81,10 +85,10 @@ function PanelHero({ icon, title, sub, compact }: { icon: 'location' | 'checkmar
   return (
     <View className="items-center pt-1">
       <PopIcon icon={icon} size={compact ? 44 : 56} bg={drv.accentSoft} color={drv.brandInk} />
-      <Text accessibilityRole="header" className="mt-3 text-center font-m800 text-[21px] leading-[28px] text-dink">
+      <Text accessibilityRole="header" className="mt-3 text-center font-m800 text-[20px] leading-[26px] text-dink">
         {title}
       </Text>
-      <Text className="mb-1 mt-1 text-center font-m600 text-[15px] text-ink2">{sub}</Text>
+      <Text className="mb-1 mt-1 text-center font-m600 text-[14px] text-ink2">{sub}</Text>
     </View>
   );
 }
@@ -105,7 +109,8 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   const { dumped, act, markStreet, refetch: refetchActive } = active;
   const s = active.session ?? session;
   const phase = s.phase;
-  const { me } = useMyLocation(focused);
+  // Ko'chalarda ishlayotganda — har soniyada (ovozli ko'rsatma va ko'cha hisobi kechikmasin).
+  const { me, motion } = useMyLocation(focused, phase === 'working');
   const track = useTracking();
   // Ish kuni oqimida javob faqat SHU sessiyaniki bo'lsa ishlatiladi.
   const ack = track.owner === s.id || track.ack?.sessionId === s.id ? track.ack : null;
@@ -140,10 +145,18 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
     [s.vehicle],
   );
   const vehicleLL = useMemo(() => (vehiclePt ? toLatLng(vehiclePt) : null), [vehiclePt]);
+  const phonePt = useMemo<Pt | null>(() => (me ? toPt(me) : null), [me]);
+  // Ko'chalarda — telefon (har soniya), yo'lda — mashina trekeri ustun.
   const origin = useMemo<Pt | null>(
-    () => vehiclePt ?? (me ? { lat: me.latitude, lng: me.longitude } : null),
-    [vehiclePt, me],
+    () => (phase === 'working' ? phonePt ?? vehiclePt : vehiclePt ?? phonePt),
+    [phase, vehiclePt, phonePt],
   );
+
+  // Keyingi ko'cha, qolib ketganlari va ovozli ogohlantirishlar.
+  const guide = useStreetGuide(s.id, s.streets, origin, phonePt ? motion?.accuracy ?? null : null, phase === 'working' && focused);
+  const guideStreet = guide?.targetId ? s.streets.find((x) => x.id === guide.targetId) ?? null : null;
+  /** Keyingi ko'chaga yo'l kerak (hali unga yetmagan). */
+  const toStreet = phase === 'working' && !!guide?.entry && !guide.onTarget;
 
   const mahallaCenter = useMemo<Pt | null>(() => {
     const c = mahalla.data?.mahalla.center;
@@ -151,10 +164,16 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
     return ringsCenter(boundary) ?? ringsCenter(s.streets.map((st) => st.coordinates));
   }, [mahalla.data?.mahalla.center, boundary, s.streets]);
 
-  const streets = useMemo<MapSessionStreet[]>(
-    () => s.streets.map((st) => ({ id: st.id, path: st.coordinates, done: st.done && st.verified !== false })),
-    [s.streets],
-  );
+  const skippedKey = guide?.skipped.join(',') ?? '';
+  const streets = useMemo<MapSessionStreet[]>(() => {
+    const skipped = new Set(skippedKey ? skippedKey.split(',') : []);
+    return s.streets.map((st) => ({
+      id: st.id,
+      path: st.coordinates,
+      done: st.done && st.verified !== false,
+      mark: st.id === guide?.targetId ? 'next' : skipped.has(st.id) ? 'skipped' : null,
+    }));
+  }, [s.streets, guide?.targetId, skippedKey]);
 
   const lf = s.landfill;
   const lfZone = useMemo(() => {
@@ -281,11 +300,13 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
 
   // ── Xarita holati bosqichga qarab ────────────────────────────────────────
   const onLandfillLeg = phase === 'to_landfill' || phase === 'at_landfill';
+  const streetEntry = toStreet ? guide?.entry ?? null : null;
   const target = useMemo(() => {
     if (phase === 'to_landfill' && lf) return { ...lf.center, tone: 'amber' as const };
     if (phase === 'returning' && mahallaCenter) return { ...mahallaCenter, tone: 'brand' as const };
+    if (streetEntry) return { ...streetEntry, tone: 'brand' as const };
     return null;
-  }, [phase, lf, mahallaCenter]);
+  }, [phase, lf, mahallaCenter, streetEntry]);
   const route = useMemo(
     () => (target && origin && phase !== 'at_landfill' ? [origin, { lat: target.lat, lng: target.lng }] : null),
     [target, origin, phase],
@@ -295,7 +316,28 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
 
   // Poligonga va qaytishda — haqiqiy yo'l, ilovaning o'z xaritasida.
   const roadDest = useStablePt(target?.lat, target?.lng);
-  const road = useRoadRoute(origin, roadDest, focused);
+  const road = useRoadRoute(origin, roadDest, focused, phonePt ? motion?.accuracy ?? null : null);
+
+  // Burilishlar ovozi — poligonga, qaytishda va keyingi ko'chaga borishda.
+  const voiceOn = useVoiceEnabled();
+  const announcer = useRef(createAnnouncer());
+  useEffect(() => {
+    if (!focused || !road.exact || !road.progress || !road.routeKey) return;
+    const cue = announcer.current({
+      routeId: road.routeKey,
+      leftM: road.progress.leftM,
+      next: road.progress.next,
+      speed: motion?.speed ?? null,
+      off: road.off,
+      now: Date.now(),
+    });
+    if (cue) sayCue(cue, baseLang(getAppearance().lang));
+  }, [focused, road.exact, road.progress, road.routeKey, road.off, motion?.speed]);
+  useEffect(() => {
+    if (!focused) stopVoice();
+    return () => stopVoice();
+  }, [focused]);
+  const guideKm = toStreet && origin && guide?.entry ? (road.progress ? road.progress.leftM : haversineKm(origin, guide.entry) * 1000) : null;
   const btnSize = compact ? 'md' : 'lg';
   const heroSize = compact ? 'lg' : 'xl';
 
@@ -304,6 +346,28 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
   if (phase === 'working') {
     panel = (
       <>
+        {guide?.skipped.length ? (
+          <View accessibilityRole="alert" className="mb-2 flex-row items-center rounded-dmd bg-warnSoft px-3 py-2">
+            <Ionicons name="alert-circle" size={18} color={drv.warnInk} />
+            <Text className="ml-2 flex-1 font-m700 text-[14px]" style={{ color: drv.warnInk }} numberOfLines={1}>
+              {tf('skippedStreets', { n: guide.skipped.length })}
+            </Text>
+          </View>
+        ) : null}
+        {guideStreet ? (
+          <View className="mb-2 flex-row items-center">
+            <Ionicons name={guide?.onTarget ? 'arrow-up-circle' : 'navigate-circle'} size={22} color={drv.brandInk} />
+            <Text className="ml-2 flex-1 font-m700 text-[15px] text-dink" numberOfLines={1}>
+              {guideStreet.name}
+            </Text>
+            {guideKm != null ? <Text className="ml-2 font-m800 text-[15px] text-brandInk">{turnDistance(guideKm)}</Text> : null}
+          </View>
+        ) : guide?.allDone && s.streetsTotal > 0 ? (
+          <View className="mb-2 flex-row items-center">
+            <Ionicons name="checkmark-circle" size={22} color={drv.brandInk} />
+            <Text className="ml-2 flex-1 font-m700 text-[15px] text-brandInk">{t.allStreetsPassed}</Text>
+          </View>
+        ) : null}
         {/* Bitta savolga javob: nechta ko'cha qoldi. */}
         {s.streetsTotal > 0 ? (
           <>
@@ -311,7 +375,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
               <Text className="font-m800 text-brandInk" style={{ fontSize: compact ? 30 : 38, lineHeight: compact ? 36 : 44 }}>
                 {s.streetsDone}
               </Text>
-              <Text className="ml-2 font-m700 text-[18px] text-dink">
+              <Text className="ml-2 font-m700 text-[17px] text-dink">
                 / {s.streetsTotal} {t.streetsDoneOf}
               </Text>
             </View>
@@ -321,7 +385,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
           </>
         ) : null}
         {s.streetsTotal === 0 || !canEdit ? (
-          <Text className="mt-1 text-center font-m600 text-[15px] leading-[20px] text-ink2">
+          <Text className="mt-1 text-center font-m600 text-[14px] leading-[19px] text-ink2">
             {s.streetsTotal === 0 ? t.noStreetsSession : t.viewOnly}
           </Text>
         ) : null}
@@ -330,6 +394,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
             {/* Asosiy tugma bitta: ko'cha qolgan bo'lsa — belgilash, tugagan bo'lsa — yakunlash. */}
             {s.streets.length > 0 ? (
               <View className="mt-3">
+                <Pulse active={!canFinish}>
                 <DButton
                   label={t.streetListBtn}
                   variant={canFinish ? 'outline' : undefined}
@@ -338,6 +403,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
                   haptic={false}
                   onPress={() => setSheet('streets')}
                 />
+                </Pulse>
               </View>
             ) : null}
             <View className="mt-2.5 flex-row gap-2.5">
@@ -355,6 +421,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
               </View>
             </View>
             <View className="mt-2.5">
+              <Pulse active={canFinish}>
               <DButton
                 label={t.finishWork}
                 variant={canFinish ? undefined : 'outline'}
@@ -368,6 +435,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
                   setSheet(canFinish ? 'finish' : 'finishEarly');
                 }}
               />
+              </Pulse>
             </View>
           </>
         ) : null}
@@ -380,7 +448,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         <PanelHero compact={compact} icon="checkmark" title={t.dumpedTitle} sub={t.dumpedSub} />
         {canEdit ? (
           <View className="pt-3">
-            <DButton label={t.returnBtn} size={heroSize} icon="arrow-undo" loading={stepBusy} onPress={() => void runStep(() => act('return'))} />
+            <Pulse active={!stepBusy}><DButton label={t.returnBtn} size={heroSize} icon="arrow-undo" loading={stepBusy} onPress={() => void runStep(() => act('return'))} /></Pulse>
           </View>
         ) : null}
       </>
@@ -389,6 +457,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         <PanelHero compact={compact} icon="location" title={t.atLandfillTitle} sub={t.atLandfillSub} />
         {canEdit ? (
           <View className="pt-3">
+            <Pulse active={!stepBusy}>
             <DButton
               label={t.dumpedBtn}
               size={heroSize}
@@ -404,6 +473,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
                 })
               }
             />
+            </Pulse>
           </View>
         ) : null}
       </>
@@ -418,7 +488,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         </Text>
         {canEdit ? (
           <View className="mt-2.5">
-            <DButton label={t.arrivedLandfillBtn} size={btnSize} icon="flag-outline" loading={stepBusy} onPress={() => void runStep(() => act('arrive'))} />
+            <Pulse active={!stepBusy}><DButton label={t.arrivedLandfillBtn} size={btnSize} icon="flag-outline" loading={stepBusy} onPress={() => void runStep(() => act('arrive'))} /></Pulse>
           </View>
         ) : null}
       </>
@@ -430,7 +500,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         <BusyLine text={tf('returningTo', { name: s.mahallaName })} />
         {canEdit ? (
           <View className="mt-1">
-            <DButton label={t.arrivedAreaBtn} size={btnSize} icon="flag-outline" onPress={() => setSheet('returned')} />
+            <Pulse><DButton label={t.arrivedAreaBtn} size={btnSize} icon="flag-outline" onPress={() => setSheet('returned')} /></Pulse>
           </View>
         ) : null}
       </>
@@ -442,7 +512,13 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
     ? { eyebrow: t.mapTarget, color: drv.warn, title: lf?.name ?? t.headingLandfill }
     : phase === 'returning'
       ? { eyebrow: t.mapTarget, color: drv.brandInk, title: s.mahallaName }
-      : { eyebrow: fmtPlate(s.plate), color: drv.ink2, title: s.mahallaName };
+      : guideStreet && guide
+        ? {
+            eyebrow: guide.onTarget ? t.onStreet : guide.skipped.includes(guideStreet.id) ? t.returnStreet : t.nextStreet,
+            color: guide.onTarget ? drv.brandInk : drv.warnInk,
+            title: guideStreet.name,
+          }
+        : { eyebrow: fmtPlate(s.plate), color: drv.ink2, title: s.mahallaName };
 
   const streetSheet = sheet && typeof sheet === 'object' ? sheet : null;
   const streetName = streetSheet ? s.streets.find((x) => x.id === streetSheet.street)?.name ?? '' : '';
@@ -491,7 +567,11 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
             style={{ marginRight: 8 }}
           />
           <View pointerEvents="box-none" className="flex-1 flex-row">
-            <MapCard eyebrow={card.eyebrow} eyebrowColor={card.color} title={card.title} />
+            {road.progress && road.exact && road.progress.next.meters < 1500 ? (
+              <TurnCard progress={road.progress} />
+            ) : (
+              <MapCard eyebrow={card.eyebrow} eyebrowColor={card.color} title={card.title} />
+            )}
           </View>
         </View>
         <View pointerEvents="box-none" className="mt-2">
@@ -506,6 +586,18 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         hint={t.recenter}
         onPress={() => setRecenter((n) => n + 1)}
         style={{ position: 'absolute', right: mapRight + 14, bottom: (split ? insets.bottom : panelH) + 12 }}
+      />
+
+      {/* Ovoz — chapda, markazlash tugmasi qarshisida */}
+      <PillButton
+        icon={voiceOn ? 'volume-high' : 'volume-mute'}
+        label={voiceOn ? t.voiceOn : t.voiceOff}
+        hint={voiceOn ? t.voiceHintOn : t.voiceHintOff}
+        onPress={() => {
+          Haptics.selectionAsync().catch(() => {});
+          setVoiceEnabled(!voiceOn);
+        }}
+        style={{ position: 'absolute', left: 14, bottom: (split ? insets.bottom : panelH) + 12 }}
       />
 
       {/* Pastki panel (maketdagi .actionbar.map-actions > .bottom-panel) */}
@@ -549,13 +641,13 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
       {/* Mashina to'ldi → poligonga */}
       <Sheet open={sheet === 'full'} onClose={() => setSheet(null)} icon="bus-outline" tone="amber" title={t.fullTitle}>
         <View className="mt-3.5 rounded-dlg border border-warnLine bg-warnSoft p-4">
-          <Text className="font-m600 text-[15px] leading-[22px] text-warnInk">{t.fullNote}</Text>
+          <Text className="font-m600 text-[14px] leading-[20px] text-warnInk">{t.fullNote}</Text>
         </View>
         <View className="mt-3.5 flex-row items-center justify-between px-1">
-          <Text className="mr-3 flex-1 font-m600 text-[16px] text-ink2" numberOfLines={2}>
+          <Text className="mr-3 flex-1 font-m600 text-[15px] text-ink2" numberOfLines={2}>
             {s.mahallaName}
           </Text>
-          <Text className="font-m800 text-[16px] text-brandInk">
+          <Text className="font-m800 text-[15px] text-brandInk">
             {s.streetsTotal > 0 ? tf('pctDone', { n: pct }) : ''}
           </Text>
         </View>
@@ -593,7 +685,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
 
       {/* Ko'chalar ro'yxati — xaritasiz belgilash */}
       <Sheet open={sheet === 'streets'} onClose={() => setSheet(null)} icon="list" tone="green" title={t.streetListTitle}>
-        <Text className="mb-1 mt-2 text-center font-m600 text-[15px] leading-[21px] text-ink2">
+        <Text className="mb-1 mt-2 text-center font-m600 text-[14px] leading-[20px] text-ink2">
           {s.streetsDone} / {s.streetsTotal} · {t.streetListHint}
         </Text>
         <View className="mt-2 gap-2">
@@ -624,7 +716,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
                   color={checking ? drv.warn : st.done ? drv.brandInk : drv.ink3}
                 />
                 <Text
-                  className="ml-3 flex-1 font-m700 text-[17px] leading-[22px]"
+                  className="ml-3 flex-1 font-m700 text-[16px] leading-[20px]"
                   style={{ color: checking ? drv.warnInk : st.done ? drv.accentInk : drv.ink }}
                   numberOfLines={2}
                 >
@@ -655,12 +747,12 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
         {unverified > 0 ? (
           <View className="mt-3 flex-row items-center rounded-dmd px-3.5 py-3" style={{ backgroundColor: drv.warnSoft }}>
             <Ionicons name="time" size={22} color={drv.warn} />
-            <Text className="ml-2.5 flex-1 font-m700 text-[15px] leading-[21px]" style={{ color: drv.warnInk }}>
+            <Text className="ml-2.5 flex-1 font-m700 text-[14px] leading-[20px]" style={{ color: drv.warnInk }}>
               {tf('unverifiedLeft', { n: unverified })}
             </Text>
           </View>
         ) : null}
-        <Text className="mb-1 mt-2 text-center font-m700 text-[17px] text-ink">{t.finishEarlyAsk}</Text>
+        <Text className="mb-1 mt-2 text-center font-m700 text-[16px] text-ink">{t.finishEarlyAsk}</Text>
         <View accessibilityRole="radiogroup" className="mt-2 gap-2">
           {FINISH_REASONS.map((r) => {
             const on = reason === r.key;
@@ -681,7 +773,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
                 }}
               >
                 <Ionicons name={r.icon} size={24} color={on ? drv.brandInk : drv.ink2} />
-                <Text className="ml-3 flex-1 font-m700 text-[17px]" style={{ color: on ? drv.accentInk : drv.ink }}>
+                <Text className="ml-3 flex-1 font-m700 text-[16px]" style={{ color: on ? drv.accentInk : drv.ink }}>
                   {r.label}
                 </Text>
                 {on ? <Ionicons name="checkmark-circle" size={24} color={drv.brandInk} /> : null}
@@ -715,7 +807,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
 
       {/* Hududga qaytdingiz → davom ettirish */}
       <Sheet open={sheet === 'returned'} onClose={() => setSheet(null)} icon="location" tone="green" title={t.returnedTitle}>
-        <Text className="mb-0.5 mt-2 text-center font-m600 text-[15px] text-ink2">{t.returnedSub}</Text>
+        <Text className="mb-0.5 mt-2 text-center font-m600 text-[14px] text-ink2">{t.returnedSub}</Text>
         <View className="mt-4 flex-row gap-2.5">
           <Metric value={pctText(s.progress, s.streetsTotal)} label={t.savedWord} accent />
           <Metric value={`${s.streetsDone} / ${s.streetsTotal}`} label={t.streetWord} />
@@ -736,7 +828,7 @@ function SessionView({ session, plate }: { session: WorkSession; plate: string }
       {/* Bajarilgan ko'cha belgisini bekor qilish */}
       <Sheet open={!!streetSheet} onClose={() => setSheet(null)} icon="arrow-undo" tone="amber" title={t.unmarkTitle}>
         {streetName ? (
-          <Text className="mt-2 text-center font-m700 text-[16px] text-ink2" numberOfLines={2}>
+          <Text className="mt-2 text-center font-m700 text-[15px] text-ink2" numberOfLines={2}>
             {streetName}
           </Text>
         ) : null}

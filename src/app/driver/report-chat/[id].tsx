@@ -78,17 +78,17 @@ function ReportTicket({
             <Ionicons name={cat?.icon ?? 'alert-circle-outline'} size={24} color={icon.fg} />
           </View>
           <View className="mr-2 flex-1">
-            <Text className="font-m800 text-[18px] leading-[23px] text-dink" numberOfLines={2}>
+            <Text className="font-m800 text-[17px] leading-[21px] text-dink" numberOfLines={2}>
               {cat?.label ?? report.category}
             </Text>
-            <Text className="mt-0.5 font-m600 text-[15px] text-ink2" numberOfLines={2}>
+            <Text className="mt-0.5 font-m600 text-[14px] text-ink2" numberOfLines={2}>
               {[reportWhen(report.createdAt), report.mahallaName].filter(Boolean).join(', ')}
             </Text>
           </View>
           <Chip label={statusLabel} tone={statusTone} small />
         </View>
         {report.note ? (
-          <Text className="mt-3 font-m500 text-[17px] leading-[25px] text-dink">{report.note}</Text>
+          <Text className="mt-3 font-m500 text-[16px] leading-[23px] text-dink">{report.note}</Text>
         ) : null}
       </View>
     </View>
@@ -171,10 +171,10 @@ function LogEntry({
       <View className="flex-1 pl-2">
         {compact ? null : (
           <View className="mb-1.5 flex-row items-center" style={{ minHeight: NODE }}>
-            <Text className="mr-2 flex-shrink font-m800 text-[16px]" style={{ color: mine ? drv.brandInk : drv.dark }} numberOfLines={1}>
+            <Text className="mr-2 flex-shrink font-m800 text-[15px]" style={{ color: mine ? drv.brandInk : drv.dark }} numberOfLines={1}>
               {name}
             </Text>
-            {time ? <Text className="font-m700 text-[15px] text-ink2">{time}</Text> : null}
+            {time ? <Text className="font-m700 text-[14px] text-ink2">{time}</Text> : null}
           </View>
         )}
         <View
@@ -191,7 +191,7 @@ function LogEntry({
               : { backgroundColor: drv.dark }
           }
         >
-          <Text selectable className="font-m500 text-[18px] leading-[26px]" style={{ color: mine ? '#0E1A13' : drv.white }}>
+          <Text selectable className="font-m500 text-[17px] leading-[24px]" style={{ color: mine ? '#0E1A13' : drv.white }}>
             {body}
           </Text>
         </View>
@@ -464,9 +464,9 @@ function ReportChatInner() {
               <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: drv.line }} />
             </View>
             <View className="flex-1 pl-2">
-              <Text className="font-m800 text-[18px] leading-[22px] text-dink">{t.chatEmptyTitle}</Text>
+              <Text className="font-m800 text-[17px] leading-[20px] text-dink">{t.chatEmptyTitle}</Text>
               {canWrite ? (
-                <Text className="mt-1 font-m500 text-[16px] leading-[23px] text-ink2">{t.chatEmptySub}</Text>
+                <Text className="mt-1 font-m500 text-[15px] leading-[21px] text-ink2">{t.chatEmptySub}</Text>
               ) : null}
             </View>
           </View>
@@ -504,7 +504,7 @@ function ReportChatInner() {
         {status === 'resolved' && canWrite ? (
           <View className="mt-1 flex-row items-center rounded-dmd bg-accentSoft px-3.5 py-3">
             <Ionicons name="checkmark-circle" size={20} color={drv.brandInk} />
-            <Text className="ml-2 flex-1 font-m600 text-[15px] leading-[21px] text-accentInk">{t.chatResolvedNote}</Text>
+            <Text className="ml-2 flex-1 font-m600 text-[14px] leading-[20px] text-accentInk">{t.chatResolvedNote}</Text>
           </View>
         ) : null}
       </ScrollView>
@@ -524,7 +524,7 @@ function ReportChatInner() {
               maxLength={REPORT_MESSAGE_MAX}
               multiline
               textAlignVertical="top"
-              className="mr-2.5 max-h-[140px] min-h-[58px] flex-1 rounded-dmd border-[1.5px] border-dline bg-dbg px-4 py-3.5 font-m500 text-[18px] text-dink"
+              className="mr-2.5 max-h-[140px] min-h-[58px] flex-1 rounded-dmd border-[1.5px] border-dline bg-dbg px-4 py-3.5 font-m500 text-[17px] text-dink"
             />
             <Pressable
               accessibilityRole="button"
@@ -538,7 +538,7 @@ function ReportChatInner() {
               style={{ backgroundColor: drv.accent }}
             >
               <Ionicons name="send" size={20} color={drv.dark} />
-              <Text className="ml-1.5 font-m800 text-[15px]" style={{ color: drv.dark }}>
+              <Text className="ml-1.5 font-m800 text-[14px]" style={{ color: drv.dark }}>
                 {t.chatSend}
               </Text>
             </Pressable>

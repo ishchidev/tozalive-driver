@@ -1,13 +1,29 @@
-// Uch til (uz / ru / en). `t.kalit` — joriy tildagi matn; `tf` — {x} qiymatli matn.
+// To'rt til (uz / uz-Cyrl / ru / en). Kirill — uz matnlarining o'girmasi. `t.kalit` — joriy tildagi matn; `tf` — {x} qiymatli matn.
 // Modul darajasida `t.x` ni o'zgaruvchiga olib qo'ymang (til almashsa eski qoladi) —
 // getter yoki render ichida o'qing. `t` ni ishlatgan komponent `useAppearance()` chaqiradi.
 import { getAppearance, type Lang } from '@/lib/appearance';
+import { toCyrillicUz } from './cyrillic';
 import { en } from './en';
 import { ru } from './ru';
 import { localizeServerText } from './server-text';
 import { uz, type Dict } from './uz';
 
-const DICTS: Record<Lang, Dict> = { uz, ru, en };
+// Kirill lug'ati so'ralganda bir marta o'giriladi (kesh).
+const cyrCache = new Map<string, string>();
+const uzCyrl: Dict = new Proxy({} as Dict, {
+  get: (_, key: string) => {
+    let v = cyrCache.get(key);
+    if (v === undefined) {
+      const src = uz[key as StringKey];
+      if (src === undefined) return undefined;
+      v = toCyrillicUz(src);
+      cyrCache.set(key, v);
+    }
+    return v;
+  },
+});
+
+const DICTS: Record<Lang, Dict> = { uz, 'uz-Cyrl': uzCyrl, ru, en };
 export type StringKey = keyof Dict;
 
 export const t: Dict = new Proxy({} as Dict, {
@@ -23,7 +39,14 @@ export function tf(key: StringKey, vars: Record<string, string | number>): strin
 export const uzText = (key: StringKey): string => uz[key];
 
 /** Server xabarini (o'zbekcha) joriy tilga. */
-export const serverText = (text: string): string => localizeServerText(text, getAppearance().lang);
+export const serverText = (text: string): string => {
+  const lang = getAppearance().lang;
+  return lang === 'uz-Cyrl' ? toCyrillicUz(text) : localizeServerText(text, lang);
+};
+
+/** Serverdan kelgan nom (mahalla, ko'cha) — kirill tanlangan bo'lsa o'giriladi. */
+export const nameText = (text: string | null | undefined): string =>
+  text && getAppearance().lang === 'uz-Cyrl' ? toCyrillicUz(text) : text ?? '';
 
 /** To'liq oy nomlari (1..12 → 0..11). */
 export const monthsLong = (): string[] => [

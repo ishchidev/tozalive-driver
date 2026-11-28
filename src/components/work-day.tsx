@@ -116,8 +116,8 @@ export function WorkDayCard({ day, startInHero }: { day: WorkDay; startInHero: b
               <Ionicons name="time" size={26} color={drv.brandInk} />
             </View>
             <View className="flex-1" accessible accessibilityLabel={`${t.dayOnSince} ${hhmm(shift.startedAt)}`}>
-              <Text className="font-m600 text-[15px] leading-[20px] text-ink2">{t.dayOnSince}</Text>
-              <Text className="font-m800 text-[24px] leading-[29px] text-dink">{hhmm(shift.startedAt)}</Text>
+              <Text className="font-m600 text-[14px] leading-[19px] text-ink2">{t.dayOnSince}</Text>
+              <Text className="font-m800 text-[22px] leading-[27px] text-dink">{hhmm(shift.startedAt)}</Text>
             </View>
             <View style={{ width: 132 }}>
               <DButton label={t.dayEndShort} variant="outline" size="lg" icon="stop" haptic={false} onPress={day.askEnd} />
@@ -125,21 +125,21 @@ export function WorkDayCard({ day, startInHero }: { day: WorkDay; startInHero: b
           </View>
           <TruckLink state={dayLinkState(track.ack, track.blocked)} onFix={track.fix} />
           {!shift.synced ? (
-            <Text className="mt-2.5 font-m600 text-[14px] leading-[20px]" style={{ color: drv.warnInk }}>
+            <Text className="mt-2.5 font-m600 text-[14px] leading-[19px]" style={{ color: drv.warnInk }}>
               {t.dayNoNetwork}
             </Text>
           ) : null}
         </DCard>
       ) : day.elsewhere ? (
         <DCard className="mb-3 p-4">
-          <Text className="font-m800 text-[18px] leading-[24px] text-dink">{t.dayElsewhere}</Text>
-          <Text className="mb-3 mt-1 font-m600 text-[15px] leading-[21px] text-ink2">{t.dayElsewhereSub}</Text>
+          <Text className="font-m800 text-[17px] leading-[22px] text-dink">{t.dayElsewhere}</Text>
+          <Text className="mb-3 mt-1 font-m600 text-[14px] leading-[20px] text-ink2">{t.dayElsewhereSub}</Text>
           <DButton label={t.dayContinueHere} size="lg" icon="phone-portrait" loading={day.starting} onPress={day.start} />
         </DCard>
       ) : day.canStart && !startInHero ? (
         <DCard className="mb-3 p-4">
           <DButton label={t.dayStart} size="xl" icon="play" loading={day.starting} onPress={day.start} />
-          <Text className="mt-3 font-m600 text-[14px] leading-[20px] text-ink2">{t.dayConsent}</Text>
+          <Text className="mt-3 font-m600 text-[14px] leading-[19px] text-ink2">{t.dayConsent}</Text>
         </DCard>
       ) : null}
 
@@ -147,11 +147,11 @@ export function WorkDayCard({ day, startInHero }: { day: WorkDay; startInHero: b
         <View accessibilityRole="alert" className="mb-3 rounded-dmd p-3.5" style={{ backgroundColor: drv.warnSoft }}>
           <View className="mb-1 flex-row items-center">
             <Ionicons name="battery-dead" size={24} color={drv.warnInk} />
-            <Text className="ml-2.5 flex-1 font-m800 text-[17px] leading-[22px]" style={{ color: drv.warnInk }}>
+            <Text className="ml-2.5 flex-1 font-m800 text-[16px] leading-[20px]" style={{ color: drv.warnInk }}>
               {t.sleptTitle}
             </Text>
           </View>
-          <Text className="mb-3 font-m600 text-[15px] leading-[21px]" style={{ color: drv.warnInk }}>
+          <Text className="mb-3 font-m600 text-[14px] leading-[20px]" style={{ color: drv.warnInk }}>
             {tf('sleptText', { n: track.sleptMin })}
           </Text>
           <DButton label={t.sleptOpen} size="lg" icon="settings" onPress={() => void openBattery()} />
@@ -168,7 +168,7 @@ export function WorkDayCard({ day, startInHero }: { day: WorkDay; startInHero: b
         tone={day.sessionActive ? 'amber' : 'green'}
         title={t.dayEndTitle}
       >
-        <Text className="mt-2 text-center font-m600 text-[16px] leading-[22px] text-ink2">
+        <Text className="mt-2 text-center font-m600 text-[15px] leading-[20px] text-ink2">
           {day.sessionActive ? t.dayEndBusy : t.dayEndSub}
         </Text>
         <View className="pt-5">

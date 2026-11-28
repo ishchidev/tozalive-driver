@@ -16,7 +16,7 @@ const policyUrl = (lang: string) => `https://tozalive.uz/${lang}/driver/privacy-
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View className="mb-6">
-      <Text accessibilityRole="header" className="mb-2.5 font-m800 text-[17px] text-dink">
+      <Text accessibilityRole="header" className="mb-2.5 font-m800 text-[16px] text-dink">
         {title}
       </Text>
       {children}

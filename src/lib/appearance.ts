@@ -8,7 +8,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 import { Appearance } from 'react-native';
 
-export type Lang = 'uz' | 'ru' | 'en';
+/** `uz-Cyrl` — o'zbek kirill: uz.ts matnlari avtomatik o'giriladi (i18n/cyrillic.ts). */
+export type Lang = 'uz' | 'uz-Cyrl' | 'ru' | 'en';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type Scheme = 'light' | 'dark';
 
@@ -24,10 +25,14 @@ export interface AppearanceState {
 const KEY = 'driver_appearance_v1';
 export const LANGS: { code: Lang; label: string; ask: string }[] = [
   { code: 'uz', label: 'O‘zbekcha', ask: 'Tilni tanlang' },
+  { code: 'uz-Cyrl', label: 'Ўзбекча', ask: 'Тилни танланг' },
   { code: 'ru', label: 'Русский', ask: 'Выберите язык' },
   { code: 'en', label: 'English', ask: 'Choose a language' },
 ];
-const isLang = (v: unknown): v is Lang => v === 'uz' || v === 'ru' || v === 'en';
+const isLang = (v: unknown): v is Lang => v === 'uz' || v === 'uz-Cyrl' || v === 'ru' || v === 'en';
+
+/** Ovoz, server va sana formatlari uchun asosiy til: kirill ham o'zbekcha. */
+export const baseLang = (lang: Lang): 'uz' | 'ru' | 'en' => (lang === 'uz-Cyrl' ? 'uz' : lang);
 const isMode = (v: unknown): v is ThemeMode => v === 'system' || v === 'light' || v === 'dark';
 
 const systemScheme = (): Scheme => (Appearance.getColorScheme() === 'dark' ? 'dark' : 'light');

@@ -109,10 +109,10 @@ export default function Register() {
             <View className="h-[88px] w-[88px] items-center justify-center rounded-full bg-accentSoft">
               <Ionicons name="checkmark" size={46} color={drv.brandInk} />
             </View>
-            <Text className="mt-5 font-m800 text-[24px] text-dink" style={{ letterSpacing: -0.4 }}>
+            <Text className="mt-5 font-m800 text-[22px] text-dink" style={{ letterSpacing: -0.4 }}>
               {t.regSentTitle}
             </Text>
-            <Text className="mt-2 px-4 text-center font-m600 text-[15px] leading-[23px] text-ink2">
+            <Text className="mt-2 px-4 text-center font-m600 text-[14px] leading-[21px] text-ink2">
               {t.regSentSub}
             </Text>
           </View>
@@ -126,7 +126,7 @@ export default function Register() {
           <View className="mt-3 flex-row items-center rounded-dlg border border-infoLine bg-infoSoft p-4">
             <Ionicons name="time-outline" size={22} color={drv.info} />
             <View className="ml-3 flex-1">
-              <Text className="font-m800 text-[16px] text-infoInk">{t.regSentWaiting}</Text>
+              <Text className="font-m800 text-[15px] text-infoInk">{t.regSentWaiting}</Text>
               <Text className="mt-0.5 font-m600 text-[14px] text-infoInk">{t.regSentHint}</Text>
             </View>
           </View>
@@ -188,7 +188,7 @@ export default function Register() {
                   }`}
                 >
                   <Ionicons name={vt.icon} size={24} color={drv.brandInk} />
-                  <Text className="mt-1 font-m600 text-[15px] text-dink" numberOfLines={1}>
+                  <Text className="mt-1 font-m600 text-[14px] text-dink" numberOfLines={1}>
                     {vt.label}
                   </Text>
                 </Pressable>
@@ -309,7 +309,7 @@ export default function Register() {
         {error ? (
           <View accessibilityRole="alert" className="mb-3 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-3">
             <Ionicons name="alert-circle" size={17} color={drv.danger} />
-            <Text className="ml-2 flex-1 font-m600 text-[15px] text-dangerInk">{error}</Text>
+            <Text className="ml-2 flex-1 font-m600 text-[14px] text-dangerInk">{error}</Text>
           </View>
         ) : null}
         <View className="w-full self-center" style={{ maxWidth: 608 }}>

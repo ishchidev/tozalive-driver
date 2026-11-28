@@ -47,7 +47,9 @@ import {
 import { QueueBanner } from '@/components/queue-banner';
 import { WorkDayCard, useWorkDay } from '@/components/work-day';
 import { drv } from '@/theme/tokens';
-import { t, tf, weekdayFull } from '@/lib/i18n';
+import { nameText, t, tf, weekdayFull } from '@/lib/i18n';
+import { Pulse } from '@/components/pulse';
+import { useInboxAttention } from '@/lib/use-inbox';
 import { useAppearance } from '@/lib/appearance';
 import { Page, useLayout } from '@/components/layout';
 
@@ -97,7 +99,7 @@ const VehicleRow = memo(function VehicleRow({
     >
       <View className="mr-2 flex-1">
         <PlateBadge plate={item.plate} />
-        <Text className="mt-2 font-m500 text-[15px] text-ink2" numberOfLines={1}>
+        <Text className="mt-2 font-m500 text-[14px] text-ink2" numberOfLines={1}>
           {[item.tuman, fmtVehicle(item)[0]].filter(Boolean).join(' · ') || '—'}
         </Text>
       </View>
@@ -142,7 +144,7 @@ function VehiclePicker() {
             placeholder={t.searchVehicle}
             placeholderTextColor={drv.ink3}
             accessibilityLabel={t.searchVehicle}
-            className="ml-2.5 h-full flex-1 font-m600 text-[18px] text-dink outline-none"
+            className="ml-2.5 h-full flex-1 font-m600 text-[17px] text-dink outline-none"
           />
         </View>
       </View>
@@ -249,19 +251,19 @@ const StopRow = memo(function StopRow({
           {stop.done ? (
             <Ionicons name="checkmark" size={26} color={drv.white} />
           ) : (
-            <Text className="font-m800 text-[19px] text-brandInk">{index + 1}</Text>
+            <Text className="font-m800 text-[18px] text-brandInk">{index + 1}</Text>
           )}
         </View>
         <View className="flex-1">
           <Text
-            className="font-m700 text-[16px] leading-[22px]"
+            className="font-m700 text-[15px] leading-[20px]"
             style={{ color: stop.done ? drv.ink2 : drv.ink }}
             numberOfLines={2}
           >
-            {stop.mahallaName}
+            {nameText(stop.mahallaName)}
           </Text>
           <Text className="mt-0.5 font-m500 text-[14px] text-ink2" numberOfLines={1}>
-            {[stop.tuman, stop.streetCount ? `${stop.streetCount} ${t.streetsUnit}` : null]
+            {[nameText(stop.tuman), stop.streetCount ? `${stop.streetCount} ${t.streetsUnit}` : null]
               .filter(Boolean)
               .join(' · ') || '—'}
           </Text>
@@ -299,12 +301,12 @@ const StopRow = memo(function StopRow({
 
 // ─── Qahramon blok: bugun nima qilish kerak ──────────────────────────────────
 
-const HERO_BUTTON = { minHeight: 74 };
+const HERO_BUTTON = { minHeight: 66 };
 
 function HeroStat({ value, label }: { value: string | number; label: string }) {
   return (
     <View accessible accessibilityLabel={`${value} ${label}`} className="flex-1">
-      <Text className="font-m800 text-[26px] leading-[32px] text-white">{value}</Text>
+      <Text className="font-m800 text-[24px] leading-[30px] text-white">{value}</Text>
       <Text className="font-m600 text-[14px] leading-[18px] text-white/80" numberOfLines={1}>
         {label}
       </Text>
@@ -315,13 +317,13 @@ function HeroStat({ value, label }: { value: string | number; label: string }) {
 function HeroTitle({ eyebrow, title, sub }: { eyebrow?: string; title: string; sub?: string | null }) {
   return (
     <View>
-      {eyebrow ? <Text className="mb-1 font-m700 text-[16px] text-accent">{eyebrow}</Text> : null}
-      <Text accessibilityRole="header" className="font-m800 text-[34px] leading-[41px] text-white" style={{ letterSpacing: -0.6 }} numberOfLines={2}>
-        {title}
+      {eyebrow ? <Text className="mb-1 font-m700 text-[15px] text-accent">{eyebrow}</Text> : null}
+      <Text accessibilityRole="header" className="font-m800 text-[32px] leading-[38px] text-white" style={{ letterSpacing: -0.6 }} numberOfLines={2}>
+        {nameText(title)}
       </Text>
       {sub ? (
-        <Text className="mt-1 font-m600 text-[17px] leading-[23px] text-white/80" numberOfLines={2}>
-          {sub}
+        <Text className="mt-1 font-m600 text-[16px] leading-[21px] text-white/80" numberOfLines={2}>
+          {nameText(sub)}
         </Text>
       ) : null}
     </View>
@@ -336,7 +338,7 @@ function RouteFacts({ streetCount, streetKm }: { streetCount: number | null; str
     return (
       <View className="mt-4 flex-row items-center">
         <Ionicons name="map-outline" size={20} color="rgba(255,255,255,0.8)" />
-        <Text className="ml-2 flex-1 font-m600 text-[15px] leading-[21px] text-white/80">{t.noRouteYet}</Text>
+        <Text className="ml-2 flex-1 font-m600 text-[14px] leading-[20px] text-white/80">{t.noRouteYet}</Text>
       </View>
     );
   }
@@ -382,11 +384,11 @@ function QuickTile({
         </View>
         {badge > 0 ? (
           <View className="h-8 min-w-[32px] items-center justify-center rounded-full bg-danger px-2">
-            <Text className="font-m800 text-[16px] text-white">{badge}</Text>
+            <Text className="font-m800 text-[15px] text-white">{badge}</Text>
           </View>
         ) : null}
       </View>
-      <Text className="mt-2.5 font-m700 text-[16px] leading-[21px] text-dink" numberOfLines={2}>
+      <Text className="mt-2.5 font-m700 text-[15px] leading-[20px] text-dink" numberOfLines={2}>
         {label}
       </Text>
       {badge > 0 && badgeLabel ? (
@@ -395,6 +397,44 @@ function QuickTile({
         </Text>
       ) : null}
     </Pressable>
+  );
+}
+
+/** Dispetcherdan topshiriq/xabar: yangisi bo'lsa sariq, miltillab turadi. */
+function InboxCard({ plate }: { plate: string }) {
+  useAppearance();
+  const { newTasks, openTasks, unread } = useInboxAttention(plate);
+  const hot = newTasks + unread > 0;
+  const lines = [
+    newTasks > 0 ? tf('homeInboxNewTasks', { n: newTasks }) : null,
+    unread > 0 ? tf('homeInboxUnread', { n: unread }) : null,
+    !hot && openTasks > 0 ? tf('homeInboxOpen', { n: openTasks }) : null,
+  ].filter(Boolean) as string[];
+  const card = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[t.homeInboxTitle, ...lines].join('. ')}
+      onPress={() => router.push('/driver/inbox')}
+      className={`min-h-[76px] flex-row items-center rounded-dmd border px-3.5 py-3 active:opacity-90 ${hot ? 'border-warn bg-warnSoft' : 'border-dline bg-surface'}`}
+    >
+      <View className="mr-3 h-12 w-12 items-center justify-center rounded-dsm" style={{ backgroundColor: hot ? drv.warn : drv.accentSoft }}>
+        <Ionicons name={hot ? 'notifications' : 'chatbubbles-outline'} size={26} color={hot ? drv.dark : drv.brandInk} />
+      </View>
+      <View className="flex-1">
+        <Text className="font-m800 text-[15px] leading-[20px] text-dink" numberOfLines={1}>
+          {t.homeInboxTitle}
+        </Text>
+        <Text className="mt-0.5 font-m700 text-[14px]" style={{ color: hot ? drv.warnInk : drv.ink2 }} numberOfLines={2}>
+          {lines.length ? lines.join(' · ') : t.homeInboxQuiet}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={24} color={hot ? drv.warnInk : drv.ink3} />
+    </Pressable>
+  );
+  return (
+    <View className="mb-2.5">
+      {hot ? <Pulse color={drv.warn}>{card}</Pulse> : card}
+    </View>
   );
 }
 
@@ -461,14 +501,14 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
       <>
         <HeroTitle eyebrow={t.statusActive} title={session.mahallaName} sub={session.tuman} />
         <View className="mb-2 mt-4 flex-row items-end justify-between">
-          <Text className="font-m800 text-[34px] leading-[40px] text-white">{pct}%</Text>
-          <Text className="mb-1 font-m700 text-[16px] text-white/80">
+          <Text className="font-m800 text-[32px] leading-[37px] text-white">{pct}%</Text>
+          <Text className="mb-1 font-m700 text-[15px] text-white/80">
             {session.streetsDone} / {session.streetsTotal} {t.streetWord}
           </Text>
         </View>
         <ProgressBar value={session.progress} height={12} />
         <View className="mt-5">
-          <DButton label={t.continueWork} variant="accent" size="xl" icon="play" style={HERO_BUTTON} onPress={() => router.push('/driver/session')} />
+          <Pulse><DButton label={t.continueWork} variant="accent" size="xl" icon="play" style={HERO_BUTTON} onPress={() => router.push('/driver/session')} /></Pulse>
         </View>
       </>
     );
@@ -510,11 +550,12 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
         <RouteFacts streetCount={nextStop.streetCount ?? null} streetKm={nextStop.streetKm ?? null} />
         {canEdit && day.canStart ? (
           <View className="mt-5">
-            <DButton label={t.dayStart} variant="accent" size="xl" icon="play" style={HERO_BUTTON} loading={day.starting} onPress={day.start} />
-            <Text className="mt-3 font-m600 text-[14px] leading-[20px] text-white/80">{t.dayConsent}</Text>
+            <Pulse active={!day.starting}><DButton label={t.dayStart} variant="accent" size="xl" icon="play" style={HERO_BUTTON} loading={day.starting} onPress={day.start} /></Pulse>
+            <Text className="mt-3 font-m600 text-[14px] leading-[19px] text-white/80">{t.dayConsent}</Text>
           </View>
         ) : (
         <View className="mt-5">
+          <Pulse>
           <DButton
             label={t.goToArea}
             variant="accent"
@@ -523,6 +564,7 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
             style={HERO_BUTTON}
             onPress={() => router.push({ pathname: '/driver/navigate', params: { sid: nextStop.mahallaServiceId } })}
           />
+          </Pulse>
         </View>
         )}
       </>
@@ -558,7 +600,7 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
             )}
           </View>
           {data ? (
-            <Text className="mb-1 font-m600 text-[15px] text-white/80" numberOfLines={1}>
+            <Text className="mb-1 font-m600 text-[14px] text-white/80" numberOfLines={1}>
               {weekdayFull(data.weekDay)}, {shortDate(data.date)}
             </Text>
           ) : null}
@@ -570,6 +612,8 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
           <QueueBanner stale={isError && !!data} />
           {canEdit ? <WorkDayCard day={day} startInHero={heroStarts} /> : null}
 
+          <InboxCard plate={plate} />
+
           <View className="flex-row gap-2.5">
             <QuickTile icon="calendar-outline" label={t.weeklyRoute} onPress={() => router.push('/driver/schedule')} />
             {canEdit ? <QuickTile icon="warning-outline" tone="red" label={t.reportTitle} badge={unreadReplies} badgeLabel={t.chatNewOne} onPress={() => router.push('/driver/report')} /> : null}
@@ -578,8 +622,8 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
           {stops.length > 0 ? (
             <>
               <View className="mb-2.5 mt-6 flex-row items-center justify-between">
-                <Text accessibilityRole="header" className="font-m800 text-[19px] text-dink">{t.otherStopsHeading}</Text>
-                <Text className="font-m800 text-[17px] text-brandInk">
+                <Text accessibilityRole="header" className="font-m800 text-[18px] text-dink">{t.otherStopsHeading}</Text>
+                <Text className="font-m800 text-[16px] text-brandInk">
                   {doneCount}/{totalCount}
                 </Text>
               </View>
@@ -646,11 +690,11 @@ function ShiftView({ vehicle }: { vehicle: DriverVehicle }) {
 
       <Sheet open={!!undoStop} onClose={() => setUndoStop(null)} icon="arrow-undo" tone="amber" title={t.undoStopTitle}>
         {undoStop ? (
-          <Text className="mt-2 text-center font-m700 text-[17px] text-dink" numberOfLines={2}>
+          <Text className="mt-2 text-center font-m700 text-[16px] text-dink" numberOfLines={2}>
             {undoStop.mahallaName}
           </Text>
         ) : null}
-        <Text className="mt-1 text-center font-m600 text-[15px] leading-[21px] text-ink2">{t.undoStopSub}</Text>
+        <Text className="mt-1 text-center font-m600 text-[14px] leading-[20px] text-ink2">{t.undoStopSub}</Text>
         <View className="pt-4">
           <DButton
             label={t.unmarkYes}

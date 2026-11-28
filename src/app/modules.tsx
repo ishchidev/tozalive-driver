@@ -34,10 +34,10 @@ function ModuleCard({
           <Ionicons name={icon} size={32} color={drv.white} />
         </View>
         <View className="flex-1">
-          <Text className="font-m800 text-[21px] leading-[26px] text-dink" style={{ letterSpacing: -0.2 }}>
+          <Text className="font-m800 text-[20px] leading-[24px] text-dink" style={{ letterSpacing: -0.2 }}>
             {title}
           </Text>
-          <Text className="mt-1 font-m500 text-[15px] leading-[22px] text-ink2" numberOfLines={2}>
+          <Text className="mt-1 font-m500 text-[14px] leading-[20px] text-ink2" numberOfLines={2}>
             {subtitle}
           </Text>
         </View>
@@ -54,7 +54,7 @@ export default function Modules() {
   // Chiqishdan keyin (yoki ruxsat o'zgarsa) bu ekran bo'sh qolib ketmasin:
   // foydalanuvchi yo'q — kirish sahifasi; bitta rejim — bosh yo'naltiruvchi.
   if (!user) return <Redirect href="/login" />;
-  if (!user.canDrive || !user.canMap) return <Redirect href="/" />;
+  if ([user.canDrive, user.canMap, user.canManage].filter(Boolean).length < 2) return <Redirect href="/" />;
 
   return (
     <View className="flex-1 bg-dbg">
@@ -85,13 +85,21 @@ export default function Modules() {
       </AppBar>
 
       <ScrollView contentContainerStyle={{ padding: 16, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
-        <Text className="font-m600 text-[15px] text-ink2">{t.welcome}</Text>
-        <Text accessibilityRole="header" className="mb-4 mt-0.5 font-m800 text-[24px] text-dink" style={{ letterSpacing: -0.3 }}>
+        <Text className="font-m600 text-[14px] text-ink2">{t.welcome}</Text>
+        <Text accessibilityRole="header" className="mb-4 mt-0.5 font-m800 text-[22px] text-dink" style={{ letterSpacing: -0.3 }}>
           {t.chooseModule}
         </Text>
 
         {/* Kartalar foydalanuvchi ruxsatiga ko'ra (defense-in-depth) — bu ekranga
             odatda ikkala ruxsat bilan kelinadi, lekin baribir gate qilamiz. */}
+        {user.canManage ? (
+          <ModuleCard
+            title={t.adminCardTitle}
+            subtitle={t.adminCardSub}
+            icon="speedometer"
+            onPress={() => router.push('/admin')}
+          />
+        ) : null}
         {user.canDrive ? (
           <ModuleCard
             title={t.driverCardTitle}

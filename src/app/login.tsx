@@ -105,8 +105,8 @@ export default function Login() {
             {/* Til tanlanmaguncha bitta tildagi matn chiqmaydi. */}
             {langPicked ? (
               <>
-                <Text className="mt-6 text-center font-m800 text-[24px] text-white">{t.loginTitle}</Text>
-                <Text className="mt-2 text-center font-m500 text-[15px] text-white/70">{t.loginOrg}</Text>
+                <Text className="mt-6 text-center font-m800 text-[22px] text-white">{t.loginTitle}</Text>
+                <Text className="mt-2 text-center font-m500 text-[14px] text-white/70">{t.loginOrg}</Text>
               </>
             ) : null}
           </View>
@@ -194,7 +194,7 @@ export default function Login() {
               className="mt-3 flex-row items-center rounded-dmd bg-dangerSoft px-3.5 py-3"
             >
               <Ionicons name="alert-circle" size={17} color={drv.danger} />
-              <Text className="ml-2 flex-1 font-m600 text-[15px] text-dangerInk">{error}</Text>
+              <Text className="ml-2 flex-1 font-m600 text-[14px] text-dangerInk">{error}</Text>
             </View>
           ) : null}
 
@@ -225,7 +225,7 @@ export default function Login() {
               size={15}
               color={drv.brandInk}
             />
-            <Text className="ml-1.5 font-m700 text-[15px] text-brandInk">
+            <Text className="ml-1.5 font-m700 text-[14px] text-brandInk">
               {mode === 'phone' ? t.loginWithUsername : t.loginWithPhone}
             </Text>
           </Pressable>

@@ -37,7 +37,7 @@ const HistoryRow = memo(function HistoryRow({
         <Ionicons name="location-outline" size={24} color={drv.brandInk} />
       </View>
       <View className="mr-2 flex-1">
-        <Text className="font-m700 text-[16px] leading-[23px] text-dink" numberOfLines={2}>
+        <Text className="font-m700 text-[15px] leading-[21px] text-dink" numberOfLines={2}>
           {item.mahallaName}
         </Text>
         <Text className="mt-0.5 font-m500 text-[14px] text-ink2" numberOfLines={2}>
@@ -47,7 +47,7 @@ const HistoryRow = memo(function HistoryRow({
       <View className="items-end">
         {/* Ko'chasiz mahallada foiz yo'q — yolg'iz "—" chalkashtiradi. */}
         {item.streetsTotal > 0 ? (
-          <Text className="mb-[5px] font-m800 text-[17px]" style={{ color: active ? drv.warnInk : drv.brandInk }}>
+          <Text className="mb-[5px] font-m800 text-[16px]" style={{ color: active ? drv.warnInk : drv.brandInk }}>
             {pct}
           </Text>
         ) : null}

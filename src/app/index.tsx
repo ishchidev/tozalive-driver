@@ -26,9 +26,12 @@ export default function Index() {
   }
 
   if (!user) return <Redirect href="/login" />;
-  if (user.canMap && user.canDrive) return <Redirect href="/modules" />;
+  // Bir nechta rejim bo'lsa — tanlash ekrani; bittasi bo'lsa — to'g'ri o'sha.
+  const modules = [user.canDrive, user.canMap, user.canManage].filter(Boolean).length;
+  if (modules > 1) return <Redirect href="/modules" />;
   if (user.canMap) return <Redirect href="/mapper" />;
   if (user.canDrive) return <Redirect href="/driver" />;
+  if (user.canManage) return <Redirect href="/admin" />;
 
   // Authenticated but no module access.
   return (
@@ -36,7 +39,7 @@ export default function Index() {
       <View className="mb-4 h-16 w-16 items-center justify-center rounded-full bg-recordSoft">
         <Ionicons name="lock-closed" size={28} color={colors.record} />
       </View>
-      <Text className="text-center text-[17px] font-bold text-ink">{t.noAccessTitle}</Text>
+      <Text className="text-center text-[16px] font-bold text-ink">{t.noAccessTitle}</Text>
       <Text className="mt-1.5 text-center text-[14px] leading-5 text-muted">{t.noAccess}</Text>
       <View className="mt-7 w-full">
         <Button label={t.signOut} variant="ghost" onPress={signOut} />

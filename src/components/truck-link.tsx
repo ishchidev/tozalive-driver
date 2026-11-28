@@ -107,10 +107,10 @@ export function TruckLink({
             </Text>
           ) : null}
         </View>
-        <Text className={`mt-2 font-m800 text-white ${compact ? 'text-[18px] leading-[23px]' : 'text-[20px] leading-[26px]'}`}>
+        <Text className={`mt-2 font-m800 text-white ${compact ? 'text-[17px] leading-[21px]' : 'text-[19px] leading-[24px]'}`}>
           {a.title}
         </Text>
-        <Text className="mt-0.5 font-m600 text-[15px] leading-[21px] text-white">{a.sub}</Text>
+        <Text className="mt-0.5 font-m600 text-[14px] leading-[20px] text-white">{a.sub}</Text>
       </Animated.View>
     );
   }
@@ -121,7 +121,7 @@ export function TruckLink({
       <View accessibilityRole="alert" className="rounded-dmd p-3.5" style={{ backgroundColor: drv.warnSoft }}>
         <View className="mb-2.5 flex-row items-center">
           <Ionicons name="location-outline" size={24} color={drv.warnInk} />
-          <Text className="ml-2.5 flex-1 font-m700 text-[16px] leading-[21px]" style={{ color: drv.warnInk }}>
+          <Text className="ml-2.5 flex-1 font-m700 text-[15px] leading-[20px]" style={{ color: drv.warnInk }}>
             {off ? t.linkOff : t.linkNoPermission}
           </Text>
         </View>
@@ -140,7 +140,7 @@ export function TruckLink({
     >
       <LinkGlyph left="bus" right="phone-portrait" broken={false} color={state === 'waiting' ? drv.ink3 : l.fg} size={20} />
       <View className="ml-3 flex-1">
-        <Text className="font-m700 text-[15px] leading-[20px]" style={{ color: l.fg }} numberOfLines={2}>
+        <Text className="font-m700 text-[14px] leading-[19px]" style={{ color: l.fg }} numberOfLines={2}>
           {l.title}
         </Text>
         {compact ? null : (

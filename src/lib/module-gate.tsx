@@ -18,7 +18,7 @@ export function ModuleGate({
 }: {
   /** 'map' = mapping:view, 'drive' = driver:view, 'drive-edit' = driver:edit
    *  (yozish ekranlari uchun — masalan muammo xabari). */
-  need: 'map' | 'drive' | 'drive-edit';
+  need: 'map' | 'drive' | 'drive-edit' | 'manage';
   children: React.ReactNode;
 }) {
   useAppearance();
@@ -34,7 +34,9 @@ export function ModuleGate({
   const ok =
     need === 'map'
       ? user.canMap
-      : need === 'drive-edit'
+      : need === 'manage'
+        ? user.canManage
+        : need === 'drive-edit'
         ? user.canDriveEdit
         : user.canDrive;
   // driver:edit yo'q, lekin driver:view bor bo'lsa — smenaga qaytaramiz

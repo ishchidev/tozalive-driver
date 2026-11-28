@@ -61,7 +61,7 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={variant === 'ghost' ? colors.ink : colors.white} />
       ) : (
-        <Text className={`text-center text-[15px] font-extrabold leading-[19px] tracking-wide ${VARIANT_TEXT[variant]}`}>
+        <Text className={`text-center text-[14px] font-extrabold leading-[18px] tracking-wide ${VARIANT_TEXT[variant]}`}>
           {label}
         </Text>
       )}
@@ -105,7 +105,7 @@ export function ScreenHeader({
         >
           {eyebrow}
         </Text>
-        <Text className="text-[23px] font-black tracking-tight text-ink" numberOfLines={1}>
+        <Text className="text-[21px] font-black tracking-tight text-ink" numberOfLines={1}>
           {title}
         </Text>
       </View>
@@ -153,7 +153,7 @@ export function StatBlock({
       <Text className="text-[11px] font-semibold uppercase tracking-wider text-muted">
         {label}
       </Text>
-      <Text className={`mt-1 text-[22px] font-extrabold ${color}`}>{value}</Text>
+      <Text className={`mt-1 text-[20px] font-extrabold ${color}`}>{value}</Text>
     </View>
   );
 }

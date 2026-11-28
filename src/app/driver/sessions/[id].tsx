@@ -130,7 +130,7 @@ export default function SessionDetail() {
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, width: '100%', maxWidth: 680, alignSelf: 'center' }} showsVerticalScrollIndicator={false}>
         <DCard className="px-[18px] pb-1 pt-[18px]">
           <View className="mb-1.5 flex-row items-start justify-between">
-            <Text className="mr-3 flex-1 font-m700 text-[21px] leading-[28px] text-dink" numberOfLines={3}>
+            <Text className="mr-3 flex-1 font-m700 text-[20px] leading-[26px] text-dink" numberOfLines={3}>
               {data.mahallaName}
             </Text>
             <Chip label={finished ? t.statusFinished : t.statusActiveShort} tone={finished ? 'green' : 'amber'} />
